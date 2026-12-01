@@ -788,7 +788,11 @@ async function legsFromIds(ids: string[]): Promise<QuoteLeg[]> {
       }
     }
   }
-  return legs.map(({ exclusionKeys: _keys, ...leg }) => leg);
+  return legs.map((leg) => {
+    const { exclusionKeys, ...rest } = leg;
+    void exclusionKeys;
+    return rest;
+  });
 }
 
 export async function previewCombo(outcomeIds: string[], stakeUsd: number) {
