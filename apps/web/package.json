@@ -9,9 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@bagwork/engine": "*",
-    "@bagwork/sdk": "*",
-    "@bagwork/venues": "*",
+    "@bagwork/engine": "file:./packages/engine",
+    "@bagwork/sdk": "file:./packages/sdk",
+    "@bagwork/venues": "file:./packages/venues",
     "@electric-sql/pglite": "^0.3.14",
     "@types/pg": "^8.23.1",
     "next": "16.4.6",

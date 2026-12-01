@@ -1,4 +1,5 @@
 import { listTouches } from "@/lib/db";
+import { openVisitor } from "@/lib/rate";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,8 @@ let polling = false;
 
 function visitorId(request: Request) {
   const cookie = request.headers.get("cookie") ?? "";
-  const match = cookie.match(/(?:^|;\s*)bagwork_rid=([A-Za-z0-9_-]{20,64})/);
-  return match?.[1] ?? "nocookie";
+  const match = cookie.match(/(?:^|;)\s*bagwork_rid=([^;]+)/);
+  return openVisitor(match?.[1] ? decodeURIComponent(match[1]) : null) ?? "unsigned";
 }
 
 async function broadcast() {
@@ -32,7 +33,7 @@ async function broadcast() {
       try {
         subscriber.send(chunk);
       } catch {
-        subscribers.delete(subscriber);
+        release(subscriber.id, subscriber);
       }
     }
   } finally {
@@ -60,7 +61,7 @@ function release(id: string, subscriber: Subscriber) {
 
 export async function GET(request: Request) {
   const id = visitorId(request);
-  const cap = id === "nocookie" ? 2 : PER_VISITOR;
+  const cap = id === "unsigned" ? 2 : PER_VISITOR;
   if (subscribers.size >= MAX_STREAMS || (counts.get(id) ?? 0) >= cap) {
     return new Response(JSON.stringify({ error: "Too many streams." }), {
       status: 429,

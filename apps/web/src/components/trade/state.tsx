@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui";
+import { postJson } from "@/lib/post";
 import type { SessionView } from "@/lib/types";
 
 export type SlipLeg = {
@@ -46,6 +47,10 @@ export function Providers({ session, children }: { session: SessionView | null; 
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  useEffect(() => {
+    fetch("/api/session").catch(() => undefined);
+  }, []);
+
   const combo = useMemo<ComboApi>(
     () => ({
       legs,
@@ -68,11 +73,7 @@ export function Providers({ session, children }: { session: SessionView | null; 
     event.preventDefault();
     setPending(true);
     setError(null);
-    const response = await fetch("/api/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ displayName: name }),
-    });
+    const response = await postJson("/api/session", { displayName: name });
     const body = await response.json();
     setPending(false);
     if (!response.ok) {

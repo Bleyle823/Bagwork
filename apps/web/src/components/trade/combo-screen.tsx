@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Crest, When } from "./bits";
 import { useAuth, useCombo, type SlipLeg } from "./state";
 import { formatAsk, formatMult, formatPct, formatUsd } from "@/lib/money";
+import { postJson } from "@/lib/post";
 import type { QuestionView } from "@/lib/types";
 
 const filters = ["All", "15 min", "Sports", "NBA", "NFL", "Premier League", "DFB-Pokal", "La Liga", "Bundesliga", "Ligue 1", "Esports", "Crypto", "Finance"];
@@ -43,12 +44,11 @@ export function ComboScreen({
     if (combo.legs.length < 2 || !Number.isFinite(stake) || stake < 1) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetch("/api/combos/quote", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ outcomeIds: combo.legs.map((leg) => leg.outcomeId), stakeUsd: stake }),
-        signal: controller.signal,
-      })
+      postJson(
+        "/api/combos/quote",
+        { outcomeIds: combo.legs.map((leg) => leg.outcomeId), stakeUsd: stake },
+        controller.signal,
+      )
         .then(async (response) => {
           const body = await response.json();
           if (!response.ok) throw new Error(body.error);
