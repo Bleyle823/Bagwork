@@ -114,6 +114,10 @@ ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS pin boolean NOT NULL DEFAULT false
 ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS short_name text NOT NULL DEFAULT '';
 ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS badge text NOT NULL DEFAULT '';
 ALTER TABLE fills ADD COLUMN IF NOT EXISTS taker_name text;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS image_url text;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS external_id text;
+ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS image_url text;
 
 DO $$
 BEGIN

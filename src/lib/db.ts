@@ -2,7 +2,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
-import { CATALOG, HOUSE_ADDRESS, HOUSE_ID, LEADERBOARD } from "./catalog";
+import { HOUSE_ADDRESS, HOUSE_ID } from "./catalog";
+import { loadVenues, type RemoteQuestion } from "./venues";
 import { execute, type Book, type Resting, type Snap } from "./engine";
 import { dollarsToMicro } from "./money";
 import { cashoutBid, quoteCombo, takerFee, type QuoteLeg } from "./pricing";
@@ -22,10 +23,12 @@ const connectionString = process.env.DATABASE_URL;
 
 function poolOptions(raw: string) {
   const url = new URL(raw);
+  const host = url.hostname;
+  const local = host === "localhost" || host === "127.0.0.1" || host === "::1";
   const mode = url.searchParams.get("sslmode");
   url.searchParams.delete("sslmode");
   url.searchParams.delete("channel_binding");
-  const ssl = mode && mode !== "disable" ? { rejectUnauthorized: true } : undefined;
+  const ssl = !local && mode !== "disable" ? { rejectUnauthorized: true } : undefined;
   return { connectionString: url.toString(), max: 5, connectionTimeoutMillis: 8_000, ssl };
 }
 
@@ -70,8 +73,7 @@ async function bootstrap() {
     for (const statement of splitSql(sql)) {
       await client.query(statement);
     }
-    const count = await client.query("SELECT count(*)::int AS n FROM questions");
-    if (count.rows[0].n === 0) await seed(client);
+    await ensureHouse(client);
   } finally {
     client.release();
   }
@@ -88,145 +90,130 @@ export async function ready() {
   if (Date.now() - rolledAt > 20_000) {
     rolledAt = Date.now();
     try {
-      await rollClocks();
+      await syncMarkets();
     } catch (error) {
-      rethrow(error);
+      console.error("bagwork venues", error instanceof Error ? error.name : "error");
     }
   }
 }
 
-function resolveClose(spec: string, now: number): Date {
-  if (spec.startsWith("+")) {
-    const minutes = Number(spec.slice(1, -1));
-    return new Date(now + minutes * 60_000);
-  }
-  return new Date(spec);
-}
-
-function walk(end: number, count: number, seed: number): number[] {
-  let state = seed >>> 0;
-  const rnd = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const start = Math.max(10, Math.min(990, end + Math.round((rnd() - 0.5) * 140)));
-  const points: number[] = [];
-  let value = start;
-  for (let i = 0; i < count; i++) {
-    const target = start + ((end - start) * (i + 1)) / count;
-    value = value * 0.68 + target * 0.32 + (rnd() - 0.5) * 16;
-    points.push(Math.max(5, Math.min(995, Math.round(value))));
-  }
-  points[points.length - 1] = end;
-  return points;
-}
-
-async function seed(client: PoolClient) {
-  const now = Date.now();
-  await run(client, `INSERT INTO accounts (id, address, display_name, cash_micro) VALUES ($1,$2,$3,$4)`, [
+async function ensureHouse(client: PoolClient) {
+  await run(client, `INSERT INTO accounts (id, address, display_name, cash_micro) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`, [
     HOUSE_ID,
     HOUSE_ADDRESS,
     "Bagwork book",
     50_000_000_000_000,
   ]);
-
-  const candles: { id: string; ts: Date; price: number }[] = [];
-  for (const question of CATALOG) {
-    await run(
-      client,
-      `INSERT INTO questions (id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, blurb, live, meta)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb)`,
-      [
-        question.id,
-        question.slug,
-        question.title,
-        question.category,
-        question.subcategory,
-        question.kind,
-        question.status,
-        resolveClose(question.closesAt, now),
-        Math.round(question.volume * 1_000_000),
-        Boolean(question.rewards),
-        question.frequency,
-        Boolean(question.featured),
-        question.blurb ?? null,
-        question.live ? JSON.stringify(question.live) : null,
-        question.meta ? JSON.stringify(question.meta) : null,
-      ],
-    );
-    question.outcomes.forEach((outcome) => {
-      const points = walk(outcome.price, 32, outcome.id.split("").reduce((sum, char) => sum + char.charCodeAt(0), 1));
-      points.forEach((price, step) => {
-        candles.push({
-          id: outcome.id,
-          ts: new Date(now - (points.length - 1 - step) * 24 * 3600_000),
-          price,
-        });
-      });
-    });
-    for (const [index, outcome] of question.outcomes.entries()) {
-      await run(
-        client,
-        `INSERT INTO outcomes (id, question_id, name, short_name, price_tenths, color, sort_order, badge, pin)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [outcome.id, question.id, outcome.name, outcome.short, outcome.price, outcome.color, index, outcome.badge, Boolean(outcome.pin)],
-      );
-      await run(
-        client,
-        `INSERT INTO share_positions (account_id, outcome_id, shares_micro, cost_micro) VALUES ($1,$2,$3,0)`,
-        [HOUSE_ID, outcome.id, 2_000_000_000_000],
-      );
-    }
-  }
-
-  for (let i = 0; i < candles.length; i += 250) {
-    const chunk = candles.slice(i, i + 250);
-    const params: unknown[] = [];
-    const values = chunk.map((row, index) => {
-      params.push(row.id, row.ts, row.price);
-      return `($${index * 3 + 1},$${index * 3 + 2},$${index * 3 + 3})`;
-    });
-    await run(client, `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ${values.join(",")}`, params);
-  }
-
-  const names = LEADERBOARD.map(([name]) => name);
-  let n = 0;
-  for (const question of CATALOG.slice(0, 16)) {
-    const outcome = question.outcomes[0];
-    for (let i = 0; i < 3; i++) {
-      const notional = (25 + ((n * 53) % 480)) * 1_000_000;
-      const shares = Math.floor((notional * 1000) / outcome.price);
-      await run(
-        client,
-        `INSERT INTO fills (id, account_id, question_id, outcome_id, side, price_tenths, shares_micro, notional_micro, taker_name, created_at)
-         VALUES ($1,NULL,$2,$3,'buy',$4,$5,$6,$7,$8)`,
-        [randomUUID(), question.id, outcome.id, outcome.price, shares, notional, names[n % names.length], new Date(now - (n + 1) * 3_600_000)],
-      );
-      n += 1;
-    }
-  }
-
-  for (const [name, pnl, volume] of LEADERBOARD) {
-    await run(
-      client,
-      `INSERT INTO leaderboard (id, display_name, pnl_micro, volume_micro, period) VALUES ($1,$2,$3,$4,'week')`,
-      [`week-${name}`, name, pnl * 1_000_000, volume * 1_000_000],
-    );
-  }
 }
 
-async function rollClocks() {
-  const { rows } = await pool.query(
-    `SELECT id, closes_at, frequency FROM questions WHERE status = 'open' AND frequency <> 'futures' AND closes_at < now()`,
-  );
-  for (const row of rows) {
-    let next = new Date(row.closes_at).getTime();
-    const step = row.frequency === "15m" ? 15 * 60_000 : 24 * 3600_000;
-    while (next < Date.now()) next += step;
-    await pool.query(`UPDATE questions SET closes_at = $2 WHERE id = $1`, [row.id, new Date(next)]);
-  }
+
+let syncedAt = 0;
+let syncing: Promise<void> | null = null;
+
+async function writeMarkets(questions: RemoteQuestion[]) {
+  await withTx(async (client) => {
+    await ensureHouse(client);
+    await client.query(`DELETE FROM questions WHERE source IS NULL OR source = 'catalog'`);
+    await client.query(
+      `DELETE FROM questions q
+       WHERE q.source IN ('polymarket', 'kalshi')
+         AND NOT EXISTS (
+           SELECT 1 FROM share_positions s
+           JOIN outcomes o ON o.id = s.outcome_id
+           WHERE o.question_id = q.id AND s.account_id <> $1 AND s.shares_micro > 0
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM orders r WHERE r.question_id = q.id AND r.status = 'open'
+         )`,
+      [HOUSE_ID],
+    );
+    await client.query(`UPDATE questions SET featured = false WHERE featured = true`);
+    for (const question of questions) {
+      await client.query(
+        `INSERT INTO questions (id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, image_url, source, external_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,$10,$11,$12,$13,$14)
+         ON CONFLICT (id) DO UPDATE SET
+           title = EXCLUDED.title,
+           category = EXCLUDED.category,
+           subcategory = EXCLUDED.subcategory,
+           kind = EXCLUDED.kind,
+           status = EXCLUDED.status,
+           closes_at = EXCLUDED.closes_at,
+           volume_micro = GREATEST(questions.volume_micro, EXCLUDED.volume_micro),
+           frequency = EXCLUDED.frequency,
+           featured = EXCLUDED.featured,
+           image_url = EXCLUDED.image_url,
+           source = EXCLUDED.source,
+           external_id = EXCLUDED.external_id`,
+        [
+          question.id,
+          question.slug,
+          question.title,
+          question.category,
+          question.subcategory,
+          question.kind,
+          question.status,
+          question.closesAt ? new Date(question.closesAt) : null,
+          Math.round(question.volume * 1_000_000),
+          question.frequency,
+          question.featured,
+          question.imageUrl,
+          question.source,
+          question.externalId,
+        ],
+      );
+      for (const [index, outcome] of question.outcomes.entries()) {
+        await client.query(
+          `INSERT INTO outcomes (id, question_id, name, short_name, price_tenths, color, sort_order, badge, pin, image_url)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (id) DO UPDATE SET
+             name = EXCLUDED.name,
+             short_name = EXCLUDED.short_name,
+             price_tenths = EXCLUDED.price_tenths,
+             color = EXCLUDED.color,
+             sort_order = EXCLUDED.sort_order,
+             badge = EXCLUDED.badge,
+             pin = EXCLUDED.pin,
+             image_url = EXCLUDED.image_url`,
+          [outcome.id, question.id, outcome.name, outcome.shortName, outcome.priceTenths, outcome.color, index, outcome.badge, outcome.pin, outcome.imageUrl],
+        );
+        await client.query(
+          `INSERT INTO share_positions (account_id, outcome_id, shares_micro, cost_micro)
+           VALUES ($1,$2,$3,0)
+           ON CONFLICT (account_id, outcome_id) DO NOTHING`,
+          [HOUSE_ID, outcome.id, 2_000_000_000_000],
+        );
+        await client.query(
+          `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, date_trunc('minute', now()), $2)
+           ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
+          [outcome.id, outcome.priceTenths],
+        );
+        await client.query(
+          `DELETE FROM candles WHERE outcome_id = $1 AND ts < (
+             SELECT ts FROM candles WHERE outcome_id = $1 ORDER BY ts DESC OFFSET 48 LIMIT 1
+           )`,
+          [outcome.id],
+        );
+      }
+    }
+  });
+}
+
+async function syncMarkets() {
+  if (Date.now() - syncedAt < 90_000) return;
+  if (syncing) return syncing;
+  syncing = (async () => {
+    const questions = await loadVenues();
+    if (questions.length === 0) {
+      syncedAt = Date.now() - 45_000;
+      return;
+    }
+    await writeMarkets(questions);
+    syncedAt = Date.now();
+  })().finally(() => {
+    syncing = null;
+  });
+  await syncing;
 }
 
 function mapOutcome(row: QueryResultRow): OutcomeView {
@@ -239,6 +226,7 @@ function mapOutcome(row: QueryResultRow): OutcomeView {
     color: row.color,
     badge: row.badge,
     pin: row.pin,
+    imageUrl: row.image_url ?? null,
     sort: row.sort_order,
   };
 }
@@ -260,6 +248,7 @@ function mapQuestion(row: QueryResultRow, outcomes: OutcomeView[]): QuestionView
     blurb: row.blurb,
     live: row.live,
     meta: row.meta,
+    imageUrl: row.image_url ?? null,
     outcomes,
   };
 }
@@ -486,6 +475,7 @@ export async function placeOrder(
     const found = await client.query(`SELECT question_id FROM outcomes WHERE id = $1`, [input.outcomeId]);
     const questionId = found.rows[0]?.question_id as string | undefined;
     if (!questionId) throw new Error("Unknown market.");
+    const openCount = await client.query(`SELECT count(*)::int AS n FROM orders WHERE account_id = $1 AND status = 'open'`, [accountId]);
     await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[accountId, HOUSE_ID]]);
     const outcomes = await client.query(`SELECT * FROM outcomes WHERE question_id = $1 ORDER BY sort_order FOR UPDATE`, [questionId]);
     const shares = await client.query(
@@ -518,6 +508,7 @@ export async function placeOrder(
         .filter((row) => row.account_id !== accountId)
         .map((row) => ({
           id: row.id as string,
+          accountId: row.account_id as string,
           outcomeId: row.outcome_id as string,
           side: row.side as "buy" | "sell",
           price: row.price_tenths as number,
@@ -526,6 +517,10 @@ export async function placeOrder(
         })),
     };
 
+    const makerIds = [...new Set(openOrders.rows.map((row) => row.account_id as string).filter((id) => id !== accountId && id !== HOUSE_ID))];
+    if (makerIds.length) {
+      await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [makerIds]);
+    }
     const orderId = randomUUID();
     const result = execute(book, {
       outcomeId: input.outcomeId,
@@ -537,14 +532,23 @@ export async function placeOrder(
       orderId,
     });
 
+    const tradedOutcome = result.book.outcomes.find((outcome) => outcome.id === input.outcomeId);
     for (const outcome of result.book.outcomes) {
       await client.query(`UPDATE outcomes SET price_tenths = $2 WHERE id = $1`, [outcome.id, outcome.price]);
-      await client.query(
-        `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, $2, $3)
-         ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
-        [outcome.id, new Date(), outcome.price],
-      );
       await upsertShares(client, HOUSE_ID, outcome.id, outcome.houseShares, 0);
+    }
+    if (tradedOutcome) {
+      await client.query(
+        `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, date_trunc('minute', now()), $2)
+         ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
+        [tradedOutcome.id, tradedOutcome.price],
+      );
+      await client.query(
+        `DELETE FROM candles WHERE outcome_id = $1 AND ts < (
+           SELECT ts FROM candles WHERE outcome_id = $1 ORDER BY ts DESC OFFSET 48 LIMIT 1
+         )`,
+        [tradedOutcome.id],
+      );
     }
 
     const traded = result.book.outcomes.find((outcome) => outcome.id === input.outcomeId) as Snap;
@@ -566,6 +570,7 @@ export async function placeOrder(
       );
     }
     if (result.newOrder) {
+      if (openCount.rows[0].n >= 12) throw new Error("Cancel an open order before resting another. Limit is 12.");
       const order: Resting = result.newOrder;
       await client.query(
         `INSERT INTO orders (id, account_id, question_id, outcome_id, side, price_tenths, qty_micro, remaining_micro, reserved_micro, status)
@@ -574,12 +579,34 @@ export async function placeOrder(
       );
     }
     for (const fill of result.fills) {
+      if (fill.makerAccountId && input.side === "buy") {
+        await client.query(`UPDATE accounts SET cash_micro = cash_micro + $2 WHERE id = $1`, [fill.makerAccountId, fill.cost]);
+      }
+      if (fill.makerAccountId && input.side === "sell") {
+        const held = await client.query(
+          `SELECT shares_micro, cost_micro FROM share_positions WHERE account_id = $1 AND outcome_id = $2`,
+          [fill.makerAccountId, fill.outcomeId],
+        );
+        const shares = Number(held.rows[0]?.shares_micro ?? 0) + fill.shares;
+        const cost = Number(held.rows[0]?.cost_micro ?? 0) + fill.cost;
+        await upsertShares(client, fill.makerAccountId, fill.outcomeId, shares, cost);
+      }
       await client.query(
         `INSERT INTO fills (id, account_id, question_id, outcome_id, side, price_tenths, shares_micro, notional_micro, taker_name)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [randomUUID(), accountId, questionId, fill.outcomeId, input.side, fill.price, fill.shares, fill.cost, name],
       );
     }
+    await client.query(
+      `DELETE FROM fills WHERE id IN (
+         SELECT id FROM fills WHERE question_id = $1 ORDER BY created_at DESC OFFSET 80
+       )`,
+      [questionId],
+    );
+    await client.query(
+      `DELETE FROM orders WHERE account_id = $1 AND status <> 'open' AND created_at < now() - interval '1 day'`,
+      [accountId],
+    );
 
     const outcomeName = outcomes.rows.find((row) => row.id === input.outcomeId)?.name ?? "outcome";
     return {
@@ -660,10 +687,17 @@ export async function acceptCombo(accountId: string, outcomeIds: string[], stake
     const quoted = quoteCombo(legs, stake);
     const pick = quoted.quotes.find((quote) => quote.maker === maker) ?? quoted.quotes[0];
     const fee = takerFee(stake);
-    const account = await client.query(`SELECT cash_micro FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
-    const cash = Number(account.rows[0]?.cash_micro ?? 0);
+    const locked = await client.query(
+      `SELECT id, cash_micro FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      [[accountId, HOUSE_ID].sort()],
+    );
+    const cash = Number(locked.rows.find((row) => row.id === accountId)?.cash_micro ?? 0);
+    const houseCash = Number(locked.rows.find((row) => row.id === HOUSE_ID)?.cash_micro ?? 0);
     if (cash < stake + fee) throw new Error("Not enough cash. Deposit paper USDC to place this combo.");
+    const houseNext = houseCash + stake + fee - pick.payoutMicro;
+    if (houseNext < 0) throw new Error("Makers cannot cover this payout.");
     await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, cash - stake - fee]);
+    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [HOUSE_ID, houseNext]);
     const id = randomUUID();
     await client.query(
       `INSERT INTO combo_positions (id, account_id, stake_micro, payout_micro, fee_micro, multiplier, status, legs, maker_name)
@@ -686,8 +720,11 @@ export async function cashOut(accountId: string, comboId: string) {
     const legs = row.legs as QuoteLeg[];
     const fresh = await legsFromIds(legs.map((leg) => leg.outcomeId));
     const probability = fresh.reduce((acc, leg) => acc * (leg.priceTenths / 1000), 1);
-    const bid = cashoutBid(Number(row.payout_micro), probability);
+    const payout = Number(row.payout_micro);
+    const bid = Math.min(payout, cashoutBid(payout, probability));
     if (bid <= 0) throw new Error("No bid on this combo.");
+    await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[accountId, HOUSE_ID].sort()]);
+    await client.query(`UPDATE accounts SET cash_micro = cash_micro + $2 WHERE id = $1`, [HOUSE_ID, payout - bid]);
     await client.query(`UPDATE accounts SET cash_micro = cash_micro + $2 WHERE id = $1`, [accountId, bid]);
     await client.query(`UPDATE combo_positions SET status = 'cashed_out' WHERE id = $1`, [comboId]);
     return { bidMicro: bid };

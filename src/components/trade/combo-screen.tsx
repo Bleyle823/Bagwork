@@ -139,7 +139,7 @@ export function ComboScreen({
             <div className="divide-y divide-white/5 rounded-2xl border border-white/5 bg-[#141418]">
               {rows.map((question) => (
                 <div key={question.id} className="flex flex-wrap items-center gap-3 px-3 py-3">
-                  <Crest badge={question.outcomes[0]?.badge ?? "•"} color={question.outcomes[0]?.color ?? "#444"} />
+                  <Crest badge={question.outcomes[0]?.badge ?? "•"} color={question.outcomes[0]?.color ?? "#444"} image={question.outcomes[0]?.imageUrl || question.imageUrl} />
                   <div className="min-w-[180px] flex-1">
                     <p className="text-sm">{question.title}</p>
                     <p className="text-xs text-[#8d8d98]">

@@ -47,6 +47,33 @@ test("a buy spends cash, mints no user short, and lifts the price", () => {
   assert.ok(cash <= start.userCash + start.houseCash);
 });
 
+test("lifting a resting sell pays that maker instead of the house", () => {
+  const start = book();
+  start.orders.push({
+    id: "ask-1",
+    accountId: "maker-1",
+    outcomeId: "yes",
+    side: "sell",
+    price: 500,
+    remaining: 20_000_000,
+    reserved: 0,
+  });
+  const result = execute(start, {
+    outcomeId: "yes",
+    side: "buy",
+    mode: "market",
+    spendMicro: 10_000_000,
+    orderId: "take-1",
+  });
+  const fromMaker = result.fills.filter((fill) => fill.makerAccountId === "maker-1");
+  assert.ok(fromMaker.length > 0);
+  assert.equal(
+    fromMaker.reduce((sum, fill) => sum + fill.cost, 0) > 0,
+    true,
+  );
+  assert.equal(result.book.houseCash, start.houseCash);
+});
+
 test("a sell returns cash and cannot sell shares the user does not hold", () => {
   const start = book();
   assert.throws(

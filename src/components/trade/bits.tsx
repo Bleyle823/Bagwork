@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
+import { safeLogo } from "@/lib/logos";
 import { formatWhen, formatCountdown } from "@/lib/time";
 import type { LiveView } from "@/lib/types";
 
-export function Crest({ badge, color }: { badge: string; color: string }) {
+export function Crest({ badge, color, image }: { badge: string; color: string; image?: string | null }) {
+  const logo = safeLogo(image);
+  if (logo) {
+    return <Image src={logo} alt="" width={24} height={24} unoptimized className="h-6 w-6 rounded-full object-cover" />;
+  }
   return (
     <span
       className="inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[9px] font-semibold text-white"

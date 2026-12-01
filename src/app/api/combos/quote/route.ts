@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { previewCombo } from "@/lib/db";
-import { limit } from "@/lib/rate";
+import { clientKey, limit } from "@/lib/rate";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    limit("quote", 80);
+    limit(`quote:${clientKey(request)}`, 30);
     const body = await request.json();
     const outcomeIds = Array.isArray(body.outcomeIds) ? body.outcomeIds.map(String).slice(0, 5) : [];
     const quote = await previewCombo(outcomeIds, Number(body.stakeUsd));

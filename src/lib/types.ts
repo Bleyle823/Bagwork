@@ -15,6 +15,7 @@ export type OutcomeView = {
   color: string;
   badge: string;
   pin: boolean;
+  imageUrl: string | null;
   sort: number;
 };
 
@@ -34,6 +35,7 @@ export type QuestionView = {
   blurb: string | null;
   live: LiveView | null;
   meta: Record<string, string> | null;
+  imageUrl: string | null;
   outcomes: OutcomeView[];
 };
 

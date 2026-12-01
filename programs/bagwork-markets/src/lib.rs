@@ -6,7 +6,7 @@
 //! The off-chain book in `src/lib/engine.ts` follows the same touch rules.
 
 use anchor_lang::prelude::*;
-use anchor_spl::token::{self, Token, TokenAccount, Transfer};
+use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
 declare_id!("FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q");
 
@@ -30,6 +30,9 @@ pub mod bagwork_markets {
         market.resolved = false;
         market.winner = 0;
         market.volume = 0;
+        market.usdc_mint = ctx.accounts.usdc_mint.key();
+        market.vault = ctx.accounts.vault.key();
+        market.vault_bump = ctx.bumps.vault;
         let book = &mut ctx.accounts.book;
         book.market = market.key();
         book.bump = ctx.bumps.book;
@@ -117,7 +120,59 @@ pub mod bagwork_markets {
             return err!(MarketError::Side);
         }
 
-        match_book(book, trader, &mut ctx.accounts.market)?;
+        Ok(())
+    }
+
+    /// Settle the best bid and ask. Both traders are named accounts, so the
+    /// seller is paid and the buyer receives the shares.
+    pub fn match_orders(ctx: Context<MatchOrders>) -> Result<()> {
+        let market = &ctx.accounts.market;
+        require!(!market.resolved, MarketError::Resolved);
+        let book = &mut ctx.accounts.book;
+        book.bids
+            .sort_by(|a, b| b.price_tenths.cmp(&a.price_tenths).then(a.id.cmp(&b.id)));
+        book.asks
+            .sort_by(|a, b| a.price_tenths.cmp(&b.price_tenths).then(a.id.cmp(&b.id)));
+        let (bid, ask) = match (book.bids.first(), book.asks.first()) {
+            (Some(bid), Some(ask)) => (*bid, *ask),
+            _ => return err!(MarketError::NoCross),
+        };
+        require!(bid.outcome_index == ask.outcome_index, MarketError::NoCross);
+        require!(bid.price_tenths >= ask.price_tenths, MarketError::NoCross);
+        require!(ctx.accounts.bid_trader.owner == bid.owner, MarketError::Trader);
+        require!(ctx.accounts.ask_trader.owner == ask.owner, MarketError::Trader);
+        require!(ctx.accounts.bid_trader.market == market.key(), MarketError::Trader);
+        require!(ctx.accounts.ask_trader.market == market.key(), MarketError::Trader);
+        let qty = bid.qty.min(ask.qty);
+        let paid = cost(qty, ask.price_tenths)?;
+        let locked = cost(qty, bid.price_tenths)?;
+        let refund = locked.saturating_sub(paid);
+        let index = ask.outcome_index as usize;
+        ctx.accounts.ask_trader.cash = ctx
+            .accounts
+            .ask_trader
+            .cash
+            .checked_add(paid)
+            .ok_or(MarketError::Overflow)?;
+        ctx.accounts.bid_trader.shares[index] = ctx.accounts.bid_trader.shares[index]
+            .checked_add(qty)
+            .ok_or(MarketError::Overflow)?;
+        ctx.accounts.bid_trader.cash = ctx
+            .accounts
+            .bid_trader
+            .cash
+            .checked_add(refund)
+            .ok_or(MarketError::Overflow)?;
+        if bid.qty == qty {
+            book.bids.remove(0);
+        } else {
+            book.bids[0].qty = bid.qty - qty;
+        }
+        if ask.qty == qty {
+            book.asks.remove(0);
+        } else {
+            book.asks[0].qty = ask.qty - qty;
+        }
         Ok(())
     }
 
@@ -170,50 +225,6 @@ fn push_order(side: &mut Vec<Resting>, order: Resting) -> Result<()> {
     Ok(())
 }
 
-/// Price-time: a bid lifts the cheapest ask at or below its price.
-/// Only the signing trader's cash and shares move here; the resting
-/// counterparty is settled when they crank `place_order` or a future
-/// `crank_fill`. House-style inventory is minted with `mint_set`.
-fn match_book(book: &mut Book, trader: &mut Trader, market: &mut Market) -> Result<()> {
-    book.bids
-        .sort_by(|a, b| b.price_tenths.cmp(&a.price_tenths).then(a.id.cmp(&b.id)));
-    book.asks
-        .sort_by(|a, b| a.price_tenths.cmp(&b.price_tenths).then(a.id.cmp(&b.id)));
-    while let (Some(bid), Some(ask)) = (book.bids.first(), book.asks.first()) {
-        if bid.outcome_index != ask.outcome_index || bid.price_tenths < ask.price_tenths {
-            break;
-        }
-        if bid.owner != trader.owner && ask.owner != trader.owner {
-            break;
-        }
-        let qty = bid.qty.min(ask.qty);
-        let paid = cost(qty, ask.price_tenths)?;
-        let index = ask.outcome_index as usize;
-        if ask.owner == trader.owner {
-            trader.cash = trader.cash.checked_add(paid).ok_or(MarketError::Overflow)?;
-        }
-        if bid.owner == trader.owner {
-            trader.shares[index] = trader.shares[index].checked_add(qty).ok_or(MarketError::Overflow)?;
-            let locked = cost(qty, bid.price_tenths)?;
-            let refund = locked.saturating_sub(paid);
-            trader.cash = trader.cash.checked_add(refund).ok_or(MarketError::Overflow)?;
-        }
-        market.volume = market.volume.saturating_add(paid);
-        let bid_left = book.bids[0].qty - qty;
-        let ask_left = book.asks[0].qty - qty;
-        if bid_left == 0 {
-            book.bids.remove(0);
-        } else {
-            book.bids[0].qty = bid_left;
-        }
-        if ask_left == 0 {
-            book.asks.remove(0);
-        } else {
-            book.asks[0].qty = ask_left;
-        }
-    }
-    Ok(())
-}
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace)]
 pub struct Resting {
@@ -234,6 +245,9 @@ pub struct Market {
     pub resolved: bool,
     pub winner: u8,
     pub volume: u64,
+    pub usdc_mint: Pubkey,
+    pub vault: Pubkey,
+    pub vault_bump: u8,
 }
 
 #[account]
@@ -293,6 +307,17 @@ pub struct InitializeMarket<'info> {
         bump
     )]
     pub book: Account<'info, Book>,
+    pub usdc_mint: Account<'info, Mint>,
+    #[account(
+        init,
+        payer = authority,
+        seeds = [b"vault", args.market_id.as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = market
+    )]
+    pub vault: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
@@ -318,9 +343,9 @@ pub struct Deposit<'info> {
     pub market: Account<'info, Market>,
     #[account(mut, seeds = [b"trader", market.key().as_ref(), owner.key().as_ref()], bump = trader.bump, has_one = owner, has_one = market)]
     pub trader: Account<'info, Trader>,
-    #[account(mut)]
+    #[account(mut, constraint = payer_usdc.mint == market.usdc_mint, constraint = payer_usdc.owner == owner.key())]
     pub payer_usdc: Account<'info, TokenAccount>,
-    #[account(mut)]
+    #[account(mut, address = market.vault, constraint = vault.mint == market.usdc_mint, constraint = vault.owner == market.key())]
     pub vault: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
@@ -342,11 +367,11 @@ impl<'info> Deposit<'info> {
 pub struct Withdraw<'info> {
     pub owner: Signer<'info>,
     pub market: Account<'info, Market>,
-    #[account(mut, seeds = [b"trader", market.key().as_ref(), owner.key().as_ref()], bump = trader.bump, has_one = owner)]
+    #[account(mut, seeds = [b"trader", market.key().as_ref(), owner.key().as_ref()], bump = trader.bump, has_one = owner, has_one = market)]
     pub trader: Account<'info, Trader>,
-    #[account(mut)]
+    #[account(mut, address = market.vault, constraint = vault.mint == market.usdc_mint, constraint = vault.owner == market.key())]
     pub vault: Account<'info, TokenAccount>,
-    #[account(mut)]
+    #[account(mut, constraint = destination.mint == market.usdc_mint)]
     pub destination: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
@@ -385,6 +410,17 @@ pub struct Trade<'info> {
 }
 
 #[derive(Accounts)]
+pub struct MatchOrders<'info> {
+    pub market: Account<'info, Market>,
+    #[account(mut, seeds = [b"book", market.key().as_ref()], bump = book.bump, has_one = market)]
+    pub book: Account<'info, Book>,
+    #[account(mut, seeds = [b"trader", market.key().as_ref(), bid_trader.owner.as_ref()], bump = bid_trader.bump)]
+    pub bid_trader: Account<'info, Trader>,
+    #[account(mut, seeds = [b"trader", market.key().as_ref(), ask_trader.owner.as_ref()], bump = ask_trader.bump)]
+    pub ask_trader: Account<'info, Trader>,
+}
+
+#[derive(Accounts)]
 pub struct Resolve<'info> {
     pub authority: Signer<'info>,
     #[account(mut, has_one = authority)]
@@ -413,4 +449,8 @@ pub enum MarketError {
     Open,
     #[msg("Balance overflow.")]
     Overflow,
+    #[msg("Those orders do not cross.")]
+    NoCross,
+    #[msg("Trader account does not own that order.")]
+    Trader,
 }

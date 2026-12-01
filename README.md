@@ -13,7 +13,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The dev server listens on port 3847. The first request creates the schema and seeds the board.
+The dev server listens on port 3847. The first request creates the schema and loads open markets from Polymarket and Kalshi, including their published team logos and prices. Trading stays in paper USDC.
 
 ```bash
 npm test

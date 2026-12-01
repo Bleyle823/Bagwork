@@ -16,7 +16,7 @@ export function MarketCard({ question }: { question: QuestionView }) {
   return (
     <Link href={`/markets/${question.slug}`} className="block rounded-2xl border border-white/5 bg-[#1a1a1e] p-4 hover:border-white/15">
       <div className="mb-3 flex gap-2">
-        <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" />
+        <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
         <h3 className="text-sm font-medium leading-5">{question.title}</h3>
       </div>
       <div className="space-y-2">
@@ -25,7 +25,7 @@ export function MarketCard({ question }: { question: QuestionView }) {
             <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, outcome.priceTenths / 10)}%`, background: `${outcome.color}66` }} />
             <div className="relative flex h-full items-center justify-between px-2 text-sm">
               <span className="flex items-center gap-2">
-                <Crest badge={outcome.badge} color={outcome.color} />
+                <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                 {outcome.name}
               </span>
               <span className="rounded-full bg-black/30 px-2 py-0.5 text-xs">{formatPct(outcome.priceTenths)}</span>
@@ -48,7 +48,7 @@ export function CryptoCard({ question }: { question: QuestionView }) {
     <Link href={`/markets/${question.slug}`} className="block rounded-2xl border border-white/5 bg-[#1a1a1e] p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex gap-2">
-          <Crest badge={yes.badge} color={yes.color} />
+          <Crest badge={yes.badge} color={yes.color} image={yes.imageUrl || question.imageUrl} />
           <div>
             <h3 className="text-sm font-medium">{question.title}</h3>
             <p className="text-xs text-[#3dd68c]">{formatPct(yes.priceTenths)} chance</p>
@@ -160,7 +160,7 @@ export function HomeBoard({
                   <span className="absolute inset-y-0 left-0" style={{ width: `${outcome.priceTenths / 10}%`, background: `${outcome.color}55` }} />
                   <span className="relative flex h-full items-center justify-between px-2 text-sm">
                     <span className="flex items-center gap-2">
-                      <Crest badge={outcome.badge} color={outcome.color} />
+                      <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                       {outcome.name}
                     </span>
                     <span className="rounded-full bg-black/40 px-2">{formatPct(outcome.priceTenths)}</span>

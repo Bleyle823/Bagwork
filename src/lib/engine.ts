@@ -14,6 +14,7 @@ export type Snap = {
 
 export type Resting = {
   id: string;
+  accountId: string;
   outcomeId: string;
   side: "buy" | "sell";
   price: number;
@@ -34,6 +35,7 @@ export type Fill = {
   shares: number;
   cost: number;
   orderId?: string;
+  makerAccountId?: string;
   house: boolean;
 };
 
@@ -187,6 +189,7 @@ export function execute(
         shares: qty,
         cost,
         orderId: level.order?.id,
+        makerAccountId: level.order?.accountId,
         house: !level.order,
       });
     }
@@ -202,6 +205,7 @@ export function execute(
         book.userCash -= reserved;
         return finish(book, [], 0, 0, px, touched, {
           id: input.orderId,
+          accountId: "",
           outcomeId: outcome.id,
           side: "buy",
           price: px,
@@ -227,6 +231,7 @@ export function execute(
         book.userCash -= reserved;
         newOrder = {
           id: input.orderId,
+          accountId: "",
           outcomeId: outcome.id,
           side: "buy",
           price: px,
@@ -269,7 +274,15 @@ export function execute(
       if (qty <= 0) continue;
       const paid = Math.floor((qty * level.price) / 1000);
       takeResting(level.order, qty, paid);
-      fills.push({ outcomeId: outcome.id, price: level.price, shares: qty, cost: paid, orderId: level.order.id, house: false });
+      fills.push({
+        outcomeId: outcome.id,
+        price: level.price,
+        shares: qty,
+        cost: paid,
+        orderId: level.order.id,
+        makerAccountId: level.order.accountId,
+        house: false,
+      });
       left -= qty;
     } else {
       if (book.houseCash < cost) qty = Math.floor((book.houseCash * 1000) / level.price);
@@ -291,6 +304,7 @@ export function execute(
       outcome.userShares -= qty;
       return finish(book, [], qty, 0, input.limitPrice, touched, {
         id: input.orderId,
+        accountId: "",
         outcomeId: outcome.id,
         side: "sell",
         price: input.limitPrice,

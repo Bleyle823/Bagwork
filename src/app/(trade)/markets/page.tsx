@@ -20,9 +20,15 @@ export default async function MarketsPage({
   const candles = featured ? await getCandles(featured.outcomes.map((outcome) => outcome.id)) : [];
   const leaders = await leaderboard();
   let hot: { multiplier: number; legs: { title: string; name: string }[] } | null = null;
+  const legIds = questions
+    .map((question) => question.outcomes.find((outcome) => outcome.priceTenths > 80 && outcome.priceTenths < 920)?.id)
+    .filter((id): id is string => Boolean(id))
+    .slice(0, 3);
   try {
-    const quote = await previewCombo(["lakers-yes", "sas-yes", "bayern"], 10);
-    hot = { multiplier: quote.quotes[0].multiplier, legs: quote.legs.map((leg) => ({ title: leg.title, name: leg.name })) };
+    if (legIds.length >= 2) {
+      const quote = await previewCombo(legIds, 10);
+      hot = { multiplier: quote.quotes[0].multiplier, legs: quote.legs.map((leg) => ({ title: leg.title, name: leg.name })) };
+    }
   } catch {
     hot = null;
   }

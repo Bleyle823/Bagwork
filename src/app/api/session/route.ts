@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { limit } from "@/lib/rate";
+import { clientKey, limit } from "@/lib/rate";
 import { closeSession, openSession, readSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    limit("open-session", 20);
+    limit(`open-session:${clientKey(request)}`, 8);
     const body = await request.json().catch(() => ({}));
     const session = await openSession(String(body.displayName ?? ""));
     return NextResponse.json({ session });

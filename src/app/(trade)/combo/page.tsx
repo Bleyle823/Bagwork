@@ -12,22 +12,25 @@ export default async function ComboPage({
 }) {
   const query = await searchParams;
   const [questions, session] = await Promise.all([listQuestions(), readSession()]);
-  const wanted = new Set(["lakers-yes", "sas-yes", "bayern"]);
   const preset: SlipLeg[] =
     query.preset === "hot"
-      ? questions.flatMap((question) =>
-          question.outcomes
-            .filter((outcome) => wanted.has(outcome.id))
-            .map((outcome) => ({
-              questionId: question.id,
-              outcomeId: outcome.id,
-              title: question.title,
-              name: outcome.name,
-              priceTenths: outcome.priceTenths,
-              color: outcome.color,
-              badge: outcome.badge,
-            })),
-        )
+      ? questions
+          .flatMap((question) => {
+            const outcome = question.outcomes.find((item) => item.priceTenths > 80 && item.priceTenths < 920);
+            if (!outcome) return [];
+            return [
+              {
+                questionId: question.id,
+                outcomeId: outcome.id,
+                title: question.title,
+                name: outcome.name,
+                priceTenths: outcome.priceTenths,
+                color: outcome.color,
+                badge: outcome.badge,
+              },
+            ];
+          })
+          .slice(0, 3)
       : [];
 
   return (

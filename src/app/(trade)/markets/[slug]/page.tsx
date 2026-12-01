@@ -35,12 +35,12 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
         <div className="mt-3 flex flex-wrap items-center gap-6">
           {question.live ? (
             <div className="flex items-end gap-6">
-              <Score name={question.outcomes[0]?.name} badge={question.outcomes[0]?.badge} color={question.outcomes[0]?.color} score={question.live.leftScore} chance={question.outcomes[0]?.priceTenths ?? 0} />
+              <Score name={question.outcomes[0]?.name} badge={question.outcomes[0]?.badge} color={question.outcomes[0]?.color} image={question.outcomes[0]?.imageUrl} score={question.live.leftScore} chance={question.outcomes[0]?.priceTenths ?? 0} />
               <div className="text-center">
                 <p className="text-xs text-[#ff6b6b]">Live {question.live.period} {question.live.clock}</p>
                 <p className="text-4xl font-semibold tracking-tight">{question.live.leftScore}<span className="px-3 text-[#8d8d98]">–</span>{question.live.rightScore}</p>
               </div>
-              <Score name={question.outcomes[1]?.name} badge={question.outcomes[1]?.badge} color={question.outcomes[1]?.color} score={question.live.rightScore} chance={question.outcomes[1]?.priceTenths ?? 0} />
+              <Score name={question.outcomes[1]?.name} badge={question.outcomes[1]?.badge} color={question.outcomes[1]?.color} image={question.outcomes[1]?.imageUrl} score={question.live.rightScore} chance={question.outcomes[1]?.priceTenths ?? 0} />
             </div>
           ) : (
             <h1 className="text-3xl font-semibold tracking-tight">{question.title}</h1>
@@ -56,7 +56,7 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
         <div className="mt-4 flex flex-wrap gap-3 text-sm">
           {question.outcomes.map((outcome) => (
             <span key={outcome.id} className="inline-flex items-center gap-2 rounded-full bg-white/5 px-3 py-1">
-              <Crest badge={outcome.badge} color={outcome.color} />
+              <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
               {outcome.name} {formatPct(outcome.priceTenths)} · {formatAsk(outcome.priceTenths)}
             </span>
           ))}
@@ -77,11 +77,11 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
   );
 }
 
-function Score({ name, badge, color, score, chance }: { name?: string; badge?: string; color?: string; score: number; chance: number }) {
+function Score({ name, badge, color, image, score, chance }: { name?: string; badge?: string; color?: string; image?: string | null; score: number; chance: number }) {
   return (
     <div>
       <div className="flex items-center gap-2 text-sm">
-        <Crest badge={badge ?? "•"} color={color ?? "#444"} />
+        <Crest badge={badge ?? "•"} color={color ?? "#444"} image={image} />
         {name}
       </div>
       <p className="text-4xl font-semibold">{score}</p>

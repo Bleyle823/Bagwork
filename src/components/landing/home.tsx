@@ -89,7 +89,7 @@ export function Landing() {
             next.
           </h1>
           <p className="mt-6 max-w-md text-lg text-[#b7b7c2]">
-            Prediction markets on Solana. Trade a single outcome, or combine multiple markets into one combo trade.
+            Live odds from Polymarket and Kalshi. Trade a single outcome, or combine markets into one combo. Paper USDC only.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <Link href="/markets" className="rounded-full bg-[#ff5a1f] px-5 py-3 font-medium text-white shadow-[0_0_36px_rgba(255,90,31,0.35)]">
