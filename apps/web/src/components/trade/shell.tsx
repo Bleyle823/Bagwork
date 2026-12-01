@@ -25,6 +25,17 @@ export function Shell({ session, children }: { session: SessionView | null; chil
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [depositOpen, setDepositOpen] = useState(false);
+  const onCombo = pathname === "/combo";
+
+  function submitSearch(event: React.FormEvent) {
+    event.preventDefault();
+    const q = query.trim();
+    if (onCombo) {
+      router.push(q ? `/combo?q=${encodeURIComponent(q)}` : "/combo");
+      return;
+    }
+    router.push(q ? `/markets?q=${encodeURIComponent(q)}` : "/markets");
+  }
 
   return (
     <div className="min-h-screen bg-[#0e0e11] text-[#f4f4f5]">
@@ -45,19 +56,21 @@ export function Shell({ session, children }: { session: SessionView | null; chil
             <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-white" : ""}>
               Social
             </Link>
+            {onCombo ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#5b4dff] py-1 pl-3 pr-1 text-sm text-white">
+                Combo
+                <Link href="/markets" aria-label="Leave Combo" className="grid h-5 w-5 place-items-center rounded-full text-base leading-none">
+                  ×
+                </Link>
+              </span>
+            ) : null}
           </nav>
-          <form
-            className="mx-auto hidden max-w-md flex-1 md:block"
-            onSubmit={(event) => {
-              event.preventDefault();
-              router.push(query.trim() ? `/markets?q=${encodeURIComponent(query.trim())}` : "/markets");
-            }}
-          >
+          <form className="mx-auto hidden max-w-md flex-1 md:block" onSubmit={submitSearch}>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search markets and traders..."
-              aria-label="Search markets and traders"
+              placeholder={onCombo ? "Search markets you can combine" : "Search markets and traders..."}
+              aria-label={onCombo ? "Search markets you can combine" : "Search markets and traders"}
               className="w-full rounded-full border border-white/10 bg-[#1a1a1e] px-4 py-2 text-sm outline-none placeholder:text-[#8d8d98]"
             />
           </form>
@@ -90,18 +103,12 @@ export function Shell({ session, children }: { session: SessionView | null; chil
             )}
           </div>
         </div>
-        <form
-          className="px-4 pb-2 md:hidden"
-          onSubmit={(event) => {
-            event.preventDefault();
-            router.push(query.trim() ? `/markets?q=${encodeURIComponent(query.trim())}` : "/markets");
-          }}
-        >
+        <form className="px-4 pb-2 md:hidden" onSubmit={submitSearch}>
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search markets and traders..."
-            aria-label="Search markets and traders"
+            placeholder={onCombo ? "Search markets you can combine" : "Search markets and traders..."}
+            aria-label={onCombo ? "Search markets you can combine" : "Search markets and traders"}
             className="w-full rounded-full border border-white/10 bg-[#1a1a1e] px-4 py-2 text-sm outline-none placeholder:text-[#8d8d98]"
           />
         </form>

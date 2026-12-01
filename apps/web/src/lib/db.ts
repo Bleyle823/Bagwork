@@ -7,7 +7,7 @@ import { HOUSE_ADDRESS, HOUSE_ID } from "./catalog";
 import { loadVenues, type RemoteQuestion } from "@bagwork/venues";
 import { execute, type Book, type Resting, type Snap } from "@bagwork/engine";
 import { dollarsToMicro } from "./money";
-import { cashoutBid, exclusionOverlap, quoteCombo, takerFee, type QuoteLeg } from "@bagwork/engine";
+import { cashoutBid, exclusionOverlap, legTenths, quoteCombo, takerFee, type QuoteLeg } from "@bagwork/engine";
 import type {
   BoardQuery,
   CandlePoint,
@@ -902,24 +902,49 @@ export async function cancelOrder(accountId: string, orderId: string) {
   });
 }
 
-async function legsFromIds(ids: string[]): Promise<QuoteLeg[]> {
+export type LegPick = { outcomeId: string; side: "yes" | "no" };
+
+export function picksFromBody(body: { legs?: unknown; outcomeIds?: unknown }): LegPick[] {
+  if (Array.isArray(body.legs)) {
+    return body.legs.slice(0, 5).flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const outcomeId = String((item as { outcomeId?: unknown }).outcomeId ?? "").slice(0, 80);
+      if (!outcomeId) return [];
+      const side: "yes" | "no" = (item as { side?: unknown }).side === "no" ? "no" : "yes";
+      return [{ outcomeId, side }];
+    });
+  }
+  if (Array.isArray(body.outcomeIds)) {
+    return body.outcomeIds
+      .map((id) => String(id).slice(0, 80))
+      .filter(Boolean)
+      .slice(0, 5)
+      .map((outcomeId) => ({ outcomeId, side: "yes" as const }));
+  }
+  return [];
+}
+
+async function legsFromIds(picks: LegPick[]): Promise<QuoteLeg[]> {
+  const ids = picks.map((pick) => pick.outcomeId);
   const result = await pool.query(
     `SELECT o.*, q.title, q.id AS question_id, q.meta FROM outcomes o JOIN questions q ON q.id = o.question_id WHERE o.id = ANY($1::text[])`,
     [ids],
   );
   const byId = new Map(result.rows.map((row) => [row.id as string, row]));
-  const legs = ids.map((id) => {
-    const row = byId.get(id);
+  const legs = picks.map((pick) => {
+    const row = byId.get(pick.outcomeId);
     if (!row) throw new Error("Unknown leg.");
     const keys = Array.isArray(row.meta?.exclusionKeys) ? (row.meta.exclusionKeys as string[]) : [String(row.question_id)];
+    const side: "yes" | "no" = pick.side === "no" ? "no" : "yes";
     return {
       questionId: row.question_id as string,
       outcomeId: row.id as string,
       priceTenths: row.price_tenths as number,
       title: row.title as string,
-      name: row.name as string,
+      name: side === "no" ? `No ${row.name}` : (row.name as string),
       color: row.color as string,
       badge: row.badge as string,
+      side,
       exclusionKeys: keys,
     };
   });
@@ -937,18 +962,18 @@ async function legsFromIds(ids: string[]): Promise<QuoteLeg[]> {
   });
 }
 
-export async function previewCombo(outcomeIds: string[], stakeUsd: number) {
+export async function previewCombo(picks: LegPick[], stakeUsd: number) {
   await ready();
-  const legs = await legsFromIds(outcomeIds);
+  const legs = await legsFromIds(picks);
   const stake = dollarsToMicro(stakeUsd);
   return { ...quoteCombo(legs, stake), legs, stakeMicro: stake };
 }
 
-export async function acceptCombo(accountId: string, outcomeIds: string[], stakeUsd: number, maker: string) {
+export async function acceptCombo(accountId: string, picks: LegPick[], stakeUsd: number, maker: string) {
   await ready();
   const stake = dollarsToMicro(stakeUsd);
   return withTx(async (client) => {
-    const legs = await legsFromIds(outcomeIds);
+    const legs = await legsFromIds(picks);
     const quoted = quoteCombo(legs, stake);
     const pick = quoted.quotes.find((quote) => quote.maker === maker) ?? quoted.quotes[0];
     const fee = takerFee(stake);
@@ -983,8 +1008,8 @@ export async function cashOut(accountId: string, comboId: string) {
     const row = result.rows[0];
     if (!row) throw new Error("That combo is already closed.");
     const legs = row.legs as QuoteLeg[];
-    const fresh = await legsFromIds(legs.map((leg) => leg.outcomeId));
-    const probability = fresh.reduce((acc, leg) => acc * (leg.priceTenths / 1000), 1);
+    const fresh = await legsFromIds(legs.map((leg) => ({ outcomeId: leg.outcomeId, side: leg.side === "no" ? "no" : "yes" })));
+    const probability = fresh.reduce((acc, leg) => acc * (legTenths(leg) / 1000), 1);
     const payout = Number(row.payout_micro);
     const bid = Math.min(payout, cashoutBid(payout, probability));
     if (bid <= 0) throw new Error("No bid on this combo.");

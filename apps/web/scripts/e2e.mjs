@@ -39,4 +39,10 @@ assertIncludes(board, "This week", "leaderboard range");
 const following = await page("/social/following");
 assertIncludes(following, "Sign in to see traders you follow", "following gate");
 
+const combo = await page("/combo");
+assertIncludes(combo, "Your Combo", "combo slip");
+assertIncludes(combo, "Today", "combo day");
+assertIncludes(combo, "Yes", "combo yes");
+assertIncludes(combo, "/markets/", "combo event link");
+
 console.log(`e2e ok ${base} market ${slug}`);

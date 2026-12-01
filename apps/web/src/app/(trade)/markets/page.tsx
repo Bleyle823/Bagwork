@@ -29,7 +29,7 @@ export default async function MarketsPage({
       .filter((id): id is string => Boolean(id))
       .slice(0, 3);
     if (legIds.length >= 2) {
-      const quote = await previewCombo(legIds, 10);
+      const quote = await previewCombo(legIds.map((outcomeId) => ({ outcomeId, side: "yes" as const })), 10);
       hot = { multiplier: quote.quotes[0].multiplier, legs: quote.legs.map((leg) => ({ title: leg.title, name: leg.name })) };
     }
   } catch {

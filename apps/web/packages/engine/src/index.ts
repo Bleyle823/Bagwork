@@ -12,6 +12,7 @@ export {
   exclusionOverlap,
   quoteCombo,
   cashoutBid,
+  legTenths,
   type QuoteLeg,
   type MakerQuote,
 } from "./pricing";

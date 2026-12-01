@@ -199,7 +199,7 @@ function polymarketQuestion(event: PolyEvent, category: string, subcategory: str
       featured: false,
       frequency: "match",
       live,
-      outcomes: names.slice(0, 2).map((name, index) => {
+      outcomes: names.slice(0, 3).map((name, index) => {
         const known = lookup(logos, name);
         return {
           id: `${id}-${index}`,
@@ -319,7 +319,9 @@ function kalshiQuestion(event: KalshiEvent, category: string, subcategory: strin
       yes: Number(market.yes_bid_dollars || market.last_price_dollars || "0"),
     }))
     .filter((row) => Number.isFinite(row.yes));
-  const game = priced.filter((row) => /wins/i.test(row.market.title || "")).slice(0, 2);
+  const wins = priced.filter((row) => /wins/i.test(`${row.market.title} ${row.market.yes_sub_title}`));
+  const draw = priced.find((row) => /draw|tie/i.test(`${row.market.title} ${row.market.yes_sub_title}`));
+  const game = wins.length >= 2 ? [...wins.slice(0, 2), ...(draw && !wins.includes(draw) ? [draw] : [])] : [];
   const chosen = game.length >= 2 ? game : priced.length > 4 ? priced.sort((a, b) => Math.abs(a.yes - 0.5) - Math.abs(b.yes - 0.5)).slice(0, 1) : priced.slice(0, 6);
   if (chosen.length === 0) return null;
   const names = chosen.map((row) => row.market.yes_sub_title || row.market.title || "Yes");

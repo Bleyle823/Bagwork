@@ -18,7 +18,14 @@ export type QuoteLeg = {
   name: string;
   color: string;
   badge: string;
+  side?: "yes" | "no";
 };
+
+/** A No leg is the complement of the outcome's price, still inside 0.1c–99.9c. */
+export function legTenths(leg: QuoteLeg): number {
+  if (leg.side !== "no") return leg.priceTenths;
+  return Math.min(999, Math.max(1, 1000 - leg.priceTenths));
+}
 
 export type MakerQuote = {
   maker: string;
@@ -58,7 +65,7 @@ export function quoteCombo(legs: QuoteLeg[], stakeMicro: number): {
   if (stakeMicro < 1_000_000 || stakeMicro > 10_000_000_000) {
     throw new Error("Stake must be between $1 and $10,000.");
   }
-  const probability = legs.reduce((acc, leg) => acc * (leg.priceTenths / 1000), 1);
+  const probability = legs.reduce((acc, leg) => acc * (legTenths(leg) / 1000), 1);
   if (probability <= 0) throw new Error("This combo has no price.");
 
   const fair = stakeMicro / probability;

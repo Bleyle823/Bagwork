@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { previewCombo } from "@/lib/db";
+import { picksFromBody, previewCombo } from "@/lib/db";
 import { limit, limitVisitor } from "@/lib/rate";
 import { readSession } from "@/lib/session";
 
@@ -24,7 +24,7 @@ async function readBody(request: Request) {
   }
   if (size === 0) return {};
   const text = new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))));
-  return JSON.parse(text) as { outcomeIds?: unknown; stakeUsd?: unknown };
+  return JSON.parse(text) as { legs?: unknown; outcomeIds?: unknown; stakeUsd?: unknown };
 }
 
 export async function POST(request: Request) {
@@ -33,8 +33,7 @@ export async function POST(request: Request) {
     const session = await readSession();
     if (session) limit(`quote:${session.accountId}`, 30);
     const body = await readBody(request);
-    const outcomeIds = Array.isArray(body.outcomeIds) ? body.outcomeIds.map(String).slice(0, 5) : [];
-    const quoted = await previewCombo(outcomeIds, Number(body.stakeUsd));
+    const quoted = await previewCombo(picksFromBody(body), Number(body.stakeUsd));
     return NextResponse.json(quoted);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Bad quote";

@@ -170,6 +170,7 @@ export function Ticket({
             priceTenths: outcome.priceTenths,
             color: outcome.color,
             badge: outcome.badge,
+            side: "yes",
           });
           router.push("/combo");
         }}

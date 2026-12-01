@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { acceptCombo } from "@/lib/db";
+import { acceptCombo, picksFromBody } from "@/lib/db";
 import { limit } from "@/lib/rate";
 import { readSession } from "@/lib/session";
 
@@ -10,9 +10,8 @@ export async function POST(request: Request) {
   if (!session) return NextResponse.json({ error: "Sign in to trade." }, { status: 401 });
   try {
     limit(`combo:${session.accountId}`);
-    const body = await request.json();
-    const outcomeIds = Array.isArray(body.outcomeIds) ? body.outcomeIds.map(String).slice(0, 5) : [];
-    const result = await acceptCombo(session.accountId, outcomeIds, Number(body.stakeUsd), String(body.maker ?? ""));
+    const body = (await request.json()) as { legs?: unknown; outcomeIds?: unknown; stakeUsd?: unknown; maker?: unknown };
+    const result = await acceptCombo(session.accountId, picksFromBody(body), Number(body.stakeUsd), String(body.maker ?? ""));
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not place the combo.";

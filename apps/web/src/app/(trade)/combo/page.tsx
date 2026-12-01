@@ -30,6 +30,7 @@ export default async function ComboPage({
                 priceTenths: outcome.priceTenths,
                 color: outcome.color,
                 badge: outcome.badge,
+                side: "yes" as const,
               },
             ];
           })
@@ -40,6 +41,7 @@ export default async function ComboPage({
     <ComboScreen
       questions={questions}
       preset={preset}
+      query={query.q ?? ""}
       signedIn={Boolean(session)}
       cashMicro={session?.cashMicro ?? 0}
     />

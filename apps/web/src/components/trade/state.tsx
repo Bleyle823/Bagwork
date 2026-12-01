@@ -14,6 +14,7 @@ export type SlipLeg = {
   priceTenths: number;
   color: string;
   badge: string;
+  side: "yes" | "no";
 };
 
 type ComboApi = {
@@ -21,6 +22,7 @@ type ComboApi = {
   stake: string;
   setStake: (value: string) => void;
   add: (leg: SlipLeg) => void;
+  replace: (legs: SlipLeg[]) => void;
   remove: (questionId: string) => void;
   clear: () => void;
 };
@@ -57,7 +59,14 @@ export function Providers({ session, children }: { session: SessionView | null; 
       stake,
       setStake,
       add(leg) {
-        setLegs((current) => [...current.filter((item) => item.questionId !== leg.questionId), leg].slice(-5));
+        setLegs((current) => {
+          const same = current.some((item) => item.questionId === leg.questionId && item.outcomeId === leg.outcomeId && item.side === leg.side);
+          if (same) return current.filter((item) => item.questionId !== leg.questionId);
+          return [...current.filter((item) => item.questionId !== leg.questionId), leg].slice(-5);
+        });
+      },
+      replace(next) {
+        setLegs(next.slice(0, 5));
       },
       remove(questionId) {
         setLegs((current) => current.filter((item) => item.questionId !== questionId));
