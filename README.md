@@ -39,9 +39,9 @@ Each directory can be copied into its own repository later.
 | `apps/web` | Next.js trading app |
 | `apps/indexer` | Polymarket and Kalshi poller |
 | `apps/rfq` | Quote service |
-| `packages/engine` | Matcher, collateral, fees |
-| `packages/venues` | Venue adapters |
-| `packages/sdk` | Typed client |
+| `apps/web/packages/engine` | Matcher, collateral, fees |
+| `apps/web/packages/venues` | Venue adapters |
+| `apps/web/packages/sdk` | Typed client |
 | `programs` | Anchor programs, including `bagwork-vault` |
 | `infra/goldsky` | Pipeline config for program logs |
 | `docs` | Parlay workflow and diagrams |

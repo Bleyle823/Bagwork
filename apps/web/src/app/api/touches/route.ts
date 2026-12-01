@@ -2,22 +2,85 @@ import { listTouches } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const encoder = new TextEncoder();
-  let timer: ReturnType<typeof setInterval> | undefined;
+const MAX_STREAMS = 32;
+const PER_VISITOR = 2;
+const encoder = new TextEncoder();
+
+type Subscriber = {
+  id: string;
+  send: (chunk: Uint8Array) => void;
+};
+
+const subscribers = new Set<Subscriber>();
+const counts = new Map<string, number>();
+let timer: ReturnType<typeof setInterval> | null = null;
+let polling = false;
+
+function visitorId(request: Request) {
+  const cookie = request.headers.get("cookie") ?? "";
+  const match = cookie.match(/(?:^|;\s*)bagwork_rid=([A-Za-z0-9_-]{20,64})/);
+  return match?.[1] ?? "nocookie";
+}
+
+async function broadcast() {
+  if (polling || subscribers.size === 0) return;
+  polling = true;
+  try {
+    const rows = await listTouches();
+    const chunk = encoder.encode(`data: ${JSON.stringify({ touches: rows })}\n\n`);
+    for (const subscriber of subscribers) {
+      try {
+        subscriber.send(chunk);
+      } catch {
+        subscribers.delete(subscriber);
+      }
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+function ensureTimer() {
+  if (timer) return;
+  timer = setInterval(() => {
+    broadcast().catch(() => undefined);
+  }, 5_000);
+}
+
+function release(id: string, subscriber: Subscriber) {
+  subscribers.delete(subscriber);
+  const next = (counts.get(id) ?? 1) - 1;
+  if (next <= 0) counts.delete(id);
+  else counts.set(id, next);
+  if (subscribers.size === 0 && timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+export async function GET(request: Request) {
+  const id = visitorId(request);
+  const cap = id === "nocookie" ? 2 : PER_VISITOR;
+  if (subscribers.size >= MAX_STREAMS || (counts.get(id) ?? 0) >= cap) {
+    return new Response(JSON.stringify({ error: "Too many streams." }), {
+      status: 429,
+      headers: { "content-type": "application/json" },
+    });
+  }
+  counts.set(id, (counts.get(id) ?? 0) + 1);
+  let subscriber: Subscriber | null = null;
   const stream = new ReadableStream({
-    async start(controller) {
-      const send = async () => {
-        const rows = await listTouches();
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ touches: rows })}\n\n`));
+    start(controller) {
+      subscriber = {
+        id,
+        send: (chunk) => controller.enqueue(chunk),
       };
-      await send();
-      timer = setInterval(() => {
-        send().catch(() => undefined);
-      }, 5_000);
+      subscribers.add(subscriber);
+      ensureTimer();
+      broadcast().catch(() => undefined);
     },
     cancel() {
-      if (timer) clearInterval(timer);
+      if (subscriber) release(id, subscriber);
     },
   });
   return new Response(stream, {

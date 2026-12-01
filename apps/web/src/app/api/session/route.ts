@@ -11,7 +11,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await limitVisitor("open-session", 4, 20);
+    await limitVisitor("open-session", 4);
     const body = await request.json().catch(() => ({}));
     const session = await openSession(String(body.displayName ?? ""));
     return NextResponse.json({ session });

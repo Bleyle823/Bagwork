@@ -2,7 +2,7 @@
   "name": "bagwork",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": ["apps/*", "apps/web/packages/*"],
   "scripts": {
     "dev": "npm run dev -w bagwork-web",
     "build": "npm run build -w bagwork-web",

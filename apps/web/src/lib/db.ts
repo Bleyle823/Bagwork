@@ -121,6 +121,7 @@ let rolledAt = 0;
 async function bootstrap() {
   const candidates = [
     join(process.cwd(), "migrations/001_init.sql"),
+    join(process.cwd(), "apps/web/migrations/001_init.sql"),
     join(process.cwd(), "../../migrations/001_init.sql"),
   ];
   const sqlPath = candidates.find((path) => existsSync(path));

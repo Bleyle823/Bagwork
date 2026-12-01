@@ -24,9 +24,8 @@ export function limit(key: string, max = 40) {
   if (row.n > max) throw new Error("Too many requests. Wait a minute.");
 }
 
-/** Cap a visitor by a cookie this server set. Ignore forwarded-for. */
-export async function limitVisitor(prefix: string, perCookie: number, globalMax: number) {
-  limit(`${prefix}:all`, globalMax);
+/** Each browser gets its own bucket. A visitor cannot spend another visitor's allowance. */
+export async function limitVisitor(prefix: string, perCookie: number) {
   const jar = await cookies();
   let id = jar.get(VISITOR)?.value ?? "";
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(id)) {

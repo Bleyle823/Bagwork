@@ -20,9 +20,9 @@
     ],
     "paths": {
       "@/*": ["./src/*"],
-      "@bagwork/engine": ["../../packages/engine/src/index.ts"],
-      "@bagwork/venues": ["../../packages/venues/src/index.ts"],
-      "@bagwork/sdk": ["../../packages/sdk/src/index.ts"]
+      "@bagwork/engine": ["./packages/engine/src/index.ts"],
+      "@bagwork/venues": ["./packages/venues/src/index.ts"],
+      "@bagwork/sdk": ["./packages/sdk/src/index.ts"]
     }
   },
   "include": [
