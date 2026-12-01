@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { execute, renormalize, type Book } from "./engine";
+
+function book(): Book {
+  return {
+    houseCash: 50_000_000_000_000,
+    userCash: 1_000_000_000,
+    orders: [],
+    outcomes: [
+      { id: "yes", price: 570, houseShares: 5_000_000_000, userShares: 0 },
+      { id: "no", price: 430, houseShares: 5_000_000_000, userShares: 0 },
+    ],
+  };
+}
+
+test("prices in a question stay a complete set", () => {
+  const outcomes = book().outcomes;
+  renormalize(outcomes, "yes", 620);
+  assert.equal(
+    outcomes.reduce((sum, outcome) => sum + outcome.price, 0),
+    1000,
+  );
+  assert.ok(outcomes[0].price > 570);
+  assert.ok(outcomes[1].price < 430);
+});
+
+test("a buy spends cash, mints no user short, and lifts the price", () => {
+  const start = book();
+  const result = execute(start, {
+    outcomeId: "yes",
+    side: "buy",
+    mode: "market",
+    spendMicro: 25_000_000,
+    orderId: "o1",
+  });
+  assert.ok(result.shares > 0);
+  assert.equal(result.book.userCash, start.userCash - result.cash);
+  assert.equal(result.book.outcomes[0].userShares, result.shares);
+  assert.ok(result.book.outcomes[0].price > 570);
+  assert.equal(
+    result.book.outcomes.reduce((sum, outcome) => sum + outcome.price, 0),
+    1000,
+  );
+  const cash =
+    result.book.userCash + result.book.houseCash + result.fills.filter((fill) => !fill.house).reduce((s, f) => s + f.cost, 0);
+  assert.ok(cash <= start.userCash + start.houseCash);
+});
+
+test("a sell returns cash and cannot sell shares the user does not hold", () => {
+  const start = book();
+  assert.throws(
+    () =>
+      execute(start, {
+        outcomeId: "yes",
+        side: "sell",
+        mode: "market",
+        sharesMicro: 1_000_000,
+        orderId: "o0",
+      }),
+    /No shares/,
+  );
+  const bought = execute(start, {
+    outcomeId: "yes",
+    side: "buy",
+    mode: "market",
+    spendMicro: 40_000_000,
+    orderId: "o1",
+  });
+  const sold = execute(bought.book, {
+    outcomeId: "yes",
+    side: "sell",
+    mode: "market",
+    sharesMicro: bought.shares * 4,
+    orderId: "o2",
+  });
+  assert.equal(sold.shares, bought.shares);
+  assert.equal(sold.book.outcomes[0].userShares, 0);
+  assert.ok(sold.book.userCash > bought.book.userCash);
+});

@@ -1,0 +1,17 @@
+[toolchain]
+anchor_version = "0.31.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+bagwork_markets = "FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q"
+bagwork_combo = "2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test --manifest-path programs/bagwork-combo/Cargo.toml --lib"

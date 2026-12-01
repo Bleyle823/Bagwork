@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0c0c0e;
+  --card: #1a1a1e;
+  --ink: #f5f5f6;
+  --muted: #b4b4be;
+  --faint: #8d8d98;
+  --line: rgba(255, 255, 255, 0.08);
+  --orange: #ff5a1f;
+  --purple: #7c6bff;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-orange: var(--orange);
+  --color-purple: var(--purple);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+body {
+  font-family: var(--font-geist-sans), Geist, ui-sans-serif, system-ui, sans-serif;
+  min-height: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(255, 90, 31, 0.35);
+}
+
+dialog {
+  margin: auto;
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.iso-stage {
+  perspective: 1400px;
+  overflow: hidden;
+}
+
+html {
+  overflow-x: clip;
+}
+
+.iso-plane {
+  transform: rotateX(56deg) rotateZ(-34deg);
+  transform-style: preserve-3d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floaty {
+    animation: none !important;
+  }
+}
+
+@keyframes floaty {
+  0%,
+  100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+.floaty {
+  animation: floaty 7s ease-in-out infinite;
+}

@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { acceptCombo } from "@/lib/db";
+import { limit } from "@/lib/rate";
+import { readSession } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  const session = await readSession();
+  if (!session) return NextResponse.json({ error: "Sign in to trade." }, { status: 401 });
+  try {
+    limit(`combo:${session.accountId}`);
+    const body = await request.json();
+    const outcomeIds = Array.isArray(body.outcomeIds) ? body.outcomeIds.map(String).slice(0, 5) : [];
+    const result = await acceptCombo(session.accountId, outcomeIds, Number(body.stakeUsd), String(body.maker ?? ""));
+    return NextResponse.json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not place the combo.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
