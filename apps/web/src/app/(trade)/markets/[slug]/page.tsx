@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChanceChart } from "@/components/trade/chart";
 import { Crest, When } from "@/components/trade/bits";
+import { OrderBook } from "@/components/trade/order-book";
 import { Ticket } from "@/components/trade/ticket";
 import { touchLadder } from "@bagwork/engine";
 import { getCandles, getQuestion, recentFills, restingOrders } from "@/lib/db";
 import { readSession } from "@/lib/session";
-import { formatAsk, formatPct, formatShares, formatUsd, formatVol } from "@/lib/money";
+import { formatAsk, formatPct, formatVol } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +24,21 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
   const series = question.outcomes.map((outcome) => ({
     name: outcome.name,
     color: outcome.color,
-    points: candles.filter((point) => point.outcomeId === outcome.id).map((point) => point.priceTenths),
+    live: outcome.priceTenths,
+    points: candles
+      .filter((point) => point.outcomeId === outcome.id)
+      .map((point) => ({ ts: point.ts, priceTenths: point.priceTenths })),
   }));
+  const books = Object.fromEntries(
+    question.outcomes.map((outcome) => [
+      outcome.id,
+      touchLadder(
+        outcome.priceTenths,
+        resting.filter((order) => order.outcomeId === outcome.id),
+        8,
+      ),
+    ]),
+  );
   const tape = fills.filter((fill) => fill.questionId === question.id).slice(0, 8);
 
   return (
@@ -63,50 +77,18 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
             </span>
           ))}
         </div>
-        <h2 className="mt-8 text-sm text-[#9a9aa6]">Book</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          {question.outcomes.slice(0, 2).map((outcome) => {
-            const ladder = touchLadder(
-              outcome.priceTenths,
-              resting.filter((order) => order.outcomeId === outcome.id),
-            );
-            return (
-              <div key={outcome.id} className="rounded-2xl border border-white/5 bg-[#141418] p-3 text-sm">
-                <p className="mb-2 font-medium">{outcome.name}</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="mb-1 text-xs text-[#9a9aa6]">Bids</p>
-                    {ladder.bids.map((level) => (
-                      <p key={`b-${level.price}-${level.house}`} className="flex justify-between py-0.5">
-                        <span className="text-[#3dd68c]">{formatAsk(level.price)}</span>
-                        <span className="text-[#9a9aa6]">{formatShares(level.qty)}</span>
-                      </p>
-                    ))}
-                  </div>
-                  <div>
-                    <p className="mb-1 text-xs text-[#9a9aa6]">Asks</p>
-                    {ladder.asks.map((level) => (
-                      <p key={`a-${level.price}-${level.house}`} className="flex justify-between py-0.5">
-                        <span className="text-[#ffb4bc]">{formatAsk(level.price)}</span>
-                        <span className="text-[#9a9aa6]">{formatShares(level.qty)}</span>
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <h2 className="mt-8 text-sm text-[#9a9aa6]">Recent trades</h2>
-        <ul className="mt-2 divide-y divide-white/5 text-sm">
-          {tape.length === 0 ? <li className="py-3 text-[#8d8d98]">No prints yet.</li> : null}
-          {tape.map((fill) => (
-            <li key={fill.id} className="flex justify-between py-2">
-              <span>{fill.takerName} {fill.side}</span>
-              <span>{formatUsd(fill.notionalMicro)} at {formatAsk(fill.priceTenths)}</span>
-            </li>
-          ))}
-        </ul>
+        <OrderBook
+          outcomes={question.outcomes.map((outcome) => ({
+            id: outcome.id,
+            name: outcome.name,
+            priceTenths: outcome.priceTenths,
+            color: outcome.color,
+            badge: outcome.badge,
+            imageUrl: outcome.imageUrl,
+          }))}
+          books={books}
+          fills={tape}
+        />
       </div>
       <Ticket question={question} signedIn={Boolean(session)} cashMicro={session?.cashMicro ?? 0} />
     </div>

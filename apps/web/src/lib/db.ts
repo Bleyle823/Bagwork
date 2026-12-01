@@ -419,7 +419,14 @@ export async function getCandles(outcomeIds: string[]): Promise<CandlePoint[]> {
 export async function recentFills(limit = 12): Promise<FillView[]> {
   await ready();
   const result = await pool.query(
-    `SELECT f.*, q.title FROM fills f JOIN questions q ON q.id = f.question_id ORDER BY f.created_at DESC LIMIT $1`,
+    `SELECT f.id, f.question_id, f.outcome_id, f.side, f.price_tenths, f.notional_micro, f.created_at,
+        COALESCE(NULLIF(f.taker_name, ''), a.display_name, 'trader') AS taker_name,
+        COALESCE(q.title, 'Closed market') AS title
+     FROM fills f
+     LEFT JOIN questions q ON q.id = f.question_id
+     LEFT JOIN accounts a ON a.id = f.account_id
+     ORDER BY f.created_at DESC
+     LIMIT $1`,
     [limit],
   );
   return result.rows.map((row) => ({
@@ -435,7 +442,40 @@ export async function recentFills(limit = 12): Promise<FillView[]> {
   }));
 }
 
+export async function rankTraders(limit = 25) {
+  await ready();
+  const result = await pool.query(
+    `SELECT name, realized, unrealized, volume, buys, sells FROM (
+       SELECT a.display_name AS name,
+          COALESCE((SELECT SUM(CASE WHEN f.side = 'sell' THEN f.notional_micro ELSE -f.notional_micro END) FROM fills f WHERE f.account_id = a.id), 0) AS realized,
+          COALESCE((SELECT SUM(sp.shares_micro * o.price_tenths / 1000) FROM share_positions sp JOIN outcomes o ON o.id = sp.outcome_id WHERE sp.account_id = a.id), 0) AS unrealized,
+          COALESCE((SELECT SUM(f.notional_micro) FROM fills f WHERE f.account_id = a.id), 0) AS volume,
+          COALESCE((SELECT COUNT(*) FROM fills f WHERE f.account_id = a.id AND f.side = 'buy'), 0) AS buys,
+          COALESCE((SELECT COUNT(*) FROM fills f WHERE f.account_id = a.id AND f.side = 'sell'), 0) AS sells
+       FROM accounts a
+       WHERE a.id <> $1
+         AND (
+           EXISTS (SELECT 1 FROM fills f WHERE f.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM share_positions sp WHERE sp.account_id = a.id AND sp.shares_micro <> 0)
+         )
+     ) ranked
+     ORDER BY realized + unrealized DESC
+     LIMIT $2`,
+    [HOUSE_ID, Math.min(50, Math.max(1, limit))],
+  );
+  return result.rows.map((row) => ({
+    name: row.name as string,
+    pnlMicro: Number(row.realized) + Number(row.unrealized),
+    volumeMicro: Number(row.volume),
+    buys: Number(row.buys),
+    sells: Number(row.sells),
+  }));
+}
+
 export async function leaderboard() {
+  const ranked = await rankTraders(12);
+  const live = ranked.filter((row) => row.volumeMicro > 0 || row.pnlMicro !== 0);
+  if (live.length > 0) return live.map(({ name, pnlMicro, volumeMicro }) => ({ name, pnlMicro, volumeMicro }));
   await ready();
   const result = await pool.query(
     `SELECT display_name, pnl_micro, volume_micro FROM leaderboard WHERE period = 'week' ORDER BY pnl_micro DESC LIMIT 12`,
@@ -447,10 +487,111 @@ export async function leaderboard() {
   }));
 }
 
+export async function listLeagues(category: string) {
+  await ready();
+  const result = await pool.query(
+    `SELECT DISTINCT subcategory FROM questions WHERE category = $1 AND subcategory <> '' ORDER BY subcategory`,
+    [category.slice(0, 40)],
+  );
+  return result.rows.map((row) => row.subcategory as string);
+}
+
+const TRADER_NAME = /^[\w .'-]{2,24}$/;
+
+export async function traderProfile(name: string) {
+  await ready();
+  const clean = name.trim().slice(0, 24);
+  if (!TRADER_NAME.test(clean)) return null;
+  const account = await pool.query(
+    `SELECT id, display_name FROM accounts
+     WHERE lower(display_name) = lower($1) AND id <> $2
+     ORDER BY (SELECT COUNT(*) FROM fills f WHERE f.account_id = accounts.id) DESC
+     LIMIT 1`,
+    [clean, HOUSE_ID],
+  );
+  const row = account.rows[0];
+  if (!row) return null;
+  const fills = await pool.query(
+    `SELECT f.id, f.side, f.notional_micro, f.price_tenths, f.created_at,
+        COALESCE(q.title, 'Closed market') AS title,
+        COALESCE(q.slug, '') AS slug,
+        COALESCE(o.name, '') AS outcome_name
+     FROM fills f
+     LEFT JOIN questions q ON q.id = f.question_id
+     LEFT JOIN outcomes o ON o.id = f.outcome_id
+     WHERE f.account_id = $1
+     ORDER BY f.created_at`,
+    [row.id],
+  );
+  const followers = await pool.query(`SELECT COUNT(*) AS n FROM follows WHERE lower(followed_name) = lower($1)`, [row.display_name]);
+  const book = await portfolio(row.id as string);
+  let realized = 0;
+  const series = fills.rows.map((fill) => {
+    realized += fill.side === "sell" ? Number(fill.notional_micro) : -Number(fill.notional_micro);
+    return realized;
+  });
+  const unrealized = book.positions.reduce((sum, position) => sum + Math.floor((position.sharesMicro * position.priceTenths) / 1000), 0);
+  if (series.length === 0) series.push(unrealized);
+  else series.push(series[series.length - 1] + unrealized);
+  return {
+    id: row.id as string,
+    name: row.display_name as string,
+    followers: Number(followers.rows[0]?.n ?? 0),
+    volumeMicro: fills.rows.reduce((sum, fill) => sum + Number(fill.notional_micro), 0),
+    buys: fills.rows.filter((fill) => fill.side === "buy").length,
+    sells: fills.rows.filter((fill) => fill.side === "sell").length,
+    pnlMicro: series[series.length - 1] ?? 0,
+    series,
+    positions: book.positions,
+    activity: fills.rows.map((fill) => ({
+      id: fill.id as string,
+      side: fill.side as string,
+      title: fill.title as string,
+      slug: fill.slug as string,
+      outcome: fill.outcome_name as string,
+      notionalMicro: Number(fill.notional_micro),
+      priceTenths: fill.price_tenths as number,
+      createdAt: new Date(fill.created_at).toISOString(),
+    })),
+  };
+}
+
+export async function isFollowing(accountId: string, name: string) {
+  await ready();
+  const result = await pool.query(`SELECT 1 FROM follows WHERE follower_id = $1 AND lower(followed_name) = lower($2)`, [accountId, name.slice(0, 24)]);
+  return result.rows.length > 0;
+}
+
+export async function followedNames(accountId: string) {
+  await ready();
+  const result = await pool.query(`SELECT followed_name FROM follows WHERE follower_id = $1`, [accountId]);
+  return result.rows.map((row) => row.followed_name as string);
+}
+
+export async function toggleFollow(accountId: string, name: string) {
+  await ready();
+  const clean = name.trim().slice(0, 24);
+  if (!TRADER_NAME.test(clean)) throw new Error("Unknown trader.");
+  const self = await pool.query(`SELECT display_name FROM accounts WHERE id = $1`, [accountId]);
+  if (String(self.rows[0]?.display_name ?? "").toLowerCase() === clean.toLowerCase()) {
+    throw new Error("You cannot follow yourself.");
+  }
+  const existing = await pool.query(
+    `SELECT 1 FROM follows WHERE follower_id = $1 AND lower(followed_name) = lower($2)`,
+    [accountId, clean],
+  );
+  if (existing.rows.length > 0) {
+    await pool.query(`DELETE FROM follows WHERE follower_id = $1 AND lower(followed_name) = lower($2)`, [accountId, clean]);
+    return false;
+  }
+  await pool.query(`INSERT INTO follows (follower_id, followed_name) VALUES ($1, $2)`, [accountId, clean]);
+  return true;
+}
+
 export async function searchAll(q: string) {
   const questions = await listQuestions({ q });
   const needle = q.replace(/[%_\\]/g, "").slice(0, 40);
-  const traders = (await leaderboard()).filter((row) => row.name.includes(needle.toLowerCase()));
+  const traders = (await leaderboard()).filter((row) => row.name.toLowerCase().includes(needle.toLowerCase()));
   return { questions: questions.slice(0, 8), traders };
 }
 

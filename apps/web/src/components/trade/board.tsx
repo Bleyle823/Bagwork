@@ -142,7 +142,10 @@ export function HomeBoard({
     ? featured.outcomes.filter((outcome) => outcome.name !== "Field").slice(0, 4).map((outcome) => ({
         name: outcome.name,
         color: outcome.color,
-        points: candles.filter((point) => point.outcomeId === outcome.id).map((point) => point.priceTenths),
+        live: outcome.priceTenths,
+        points: candles
+          .filter((point) => point.outcomeId === outcome.id)
+          .map((point) => ({ ts: point.ts, priceTenths: point.priceTenths })),
       }))
     : [];
   const grid = questions.filter((question) => question.kind !== "threshold" || question.frequency === "15m");

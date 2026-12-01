@@ -42,7 +42,7 @@ export function Shell({ session, children }: { session: SessionView | null; chil
                 Portfolio
               </Link>
             ) : null}
-            <Link href="/social" className={pathname === "/social" ? "text-white" : ""}>
+            <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-white" : ""}>
               Social
             </Link>
           </nav>
@@ -111,7 +111,7 @@ export function Shell({ session, children }: { session: SessionView | null; chil
               Portfolio
             </Link>
           ) : null}
-          <Link href="/social" className={`shrink-0 border-b-2 py-3 sm:hidden ${pathname === "/social" ? "border-white text-white" : "border-transparent text-[#a1a1aa]"}`}>
+          <Link href="/social" className={`shrink-0 border-b-2 py-3 sm:hidden ${pathname.startsWith("/social") || pathname.startsWith("/traders") ? "border-white text-white" : "border-transparent text-[#a1a1aa]"}`}>
             Social
           </Link>
           {tabs.map(([href, label]) => {

@@ -1,5 +1,5 @@
 import { PortfolioDesk } from "@/components/trade/portfolio-desk";
-import { portfolio } from "@/lib/db";
+import { portfolio, traderProfile } from "@/lib/db";
 import { readSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,7 @@ export default async function PortfolioPage() {
     ? await portfolio(session.accountId).catch(() => ({ positions: [], orders: [], combos: [] }))
     : { positions: [], orders: [], combos: [] };
   const marked = book.positions.reduce((sum, position) => sum + Math.floor((position.sharesMicro * position.priceTenths) / 1000), 0);
+  const profile = session ? await traderProfile(session.displayName).catch(() => null) : null;
 
   return (
     <PortfolioDesk
@@ -33,6 +34,8 @@ export default async function PortfolioPage() {
         label: combo.makerName,
         value: combo.payoutMicro - combo.stakeMicro,
       }))}
+      pnlMicro={profile?.pnlMicro ?? 0}
+      pnlSeries={profile?.series ?? []}
     />
   );
 }

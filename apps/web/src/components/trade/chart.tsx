@@ -1,4 +1,6 @@
-type Series = { color: string; name: string; points: number[] };
+import { chanceSentence, frameChart, stampsFrom, withLivePrice, type ChartInput } from "@/lib/odds";
+
+type Series = { color: string; name: string; points: ChartInput[]; live?: number };
 
 function pathFor(points: number[], width: number, height: number, padX: number, padY: number, right = 0) {
   return points.map((point, index) => {
@@ -20,7 +22,6 @@ function stepPath(dots: { x: number; y: number }[]) {
 export function ChanceChart({
   series,
   height = 220,
-  labels,
 }: {
   series: Series[];
   height?: number;
@@ -29,47 +30,43 @@ export function ChanceChart({
   const width = 640;
   const padX = 28;
   const padY = 18;
-  const rails = [0.4, 0.2];
-  const drawn = series.map((item) => ({ ...item, dots: pathFor(item.points.length ? item.points : [500], width, height, padX, padY, 36) }));
+  const drawn = series.map((item) => {
+    const stamps = withLivePrice(stampsFrom(item.points), item.live ?? lastPrice(item.points));
+    return { ...item, stamps, frame: frameChart(stamps, width, height, padX, padY, 48) };
+  });
+  const label = drawn.map((item) => chanceSentence(item.name, item.stamps)).join(". ");
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" role="img" aria-label="Chance history">
-      {rails.map((grid) => (
-        <g key={grid}>
-          <line
-            x1={padX}
-            x2={width - 52}
-            y1={padY + (1 - grid) * (height - padY * 2)}
-            y2={padY + (1 - grid) * (height - padY * 2)}
-            stroke="rgba(255,255,255,0.16)"
-            strokeDasharray="2 6"
-          />
-          <text x={width - 6} y={padY + (1 - grid) * (height - padY * 2) + 4} fill="#8d8d98" fontSize="12" textAnchor="end">
-            {Math.round(grid * 100)}%
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" role="img" aria-label={label || "Chance history"}>
+      {(drawn[0]?.frame.ticks ?? []).map((tick, index) => (
+        <g key={`${tick.label}-${index}`}>
+          <line x1={padX} x2={width - 56} y1={tick.y} y2={tick.y} stroke="rgba(255,255,255,0.16)" strokeDasharray="2 6" />
+          <text x={width - 6} y={tick.y + 4} fill="#8d8d98" fontSize="12" textAnchor="end">
+            {tick.label}
           </text>
         </g>
       ))}
       {drawn.map((item) => {
-        const last = item.dots[item.dots.length - 1];
-        const pct = Math.round((item.points.at(-1) ?? 500) / 10);
+        const last = item.frame.dots[item.frame.dots.length - 1];
+        const pct = Math.round(item.stamps[item.stamps.length - 1].priceTenths / 10);
         return (
           <g key={item.name}>
-            <path d={stepPath(item.dots)} fill="none" stroke={item.color} strokeWidth="2.2" />
+            <path d={stepPath(item.frame.dots)} fill="none" stroke={item.color} strokeWidth="2.2" />
             <circle cx={last.x} cy={last.y} r="4.5" fill={item.color} />
-            <rect x={last.x + 8} y={last.y - 10} width="42" height="18" rx="9" fill="#141418" stroke={item.color} />
-            <text x={last.x + 29} y={last.y + 3} fill={item.color} fontSize="11" textAnchor="middle" fontWeight="600">
+            <text x={last.x + 8} y={last.y + 4} fill={item.color} fontSize="11" fontWeight="600">
               {pct}%
             </text>
           </g>
         );
       })}
-      {(labels ?? ["Nov 30", "Dec 1"]).map((label, index, all) => (
-        <text key={label} x={padX + (index * (width - 80)) / Math.max(1, all.length - 1)} y={height - 2} fill="#8d8d98" fontSize="11">
-          {label}
-        </text>
-      ))}
     </svg>
   );
+}
+
+function lastPrice(points: ChartInput[]) {
+  const last = points.at(-1);
+  if (typeof last === "number") return last;
+  return last?.priceTenths ?? 500;
 }
 
 export function PnlChart({

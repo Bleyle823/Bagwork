@@ -103,25 +103,26 @@ export type Level = { price: number; qty: number; house: boolean };
 export function touchLadder(
   price: number,
   orders: { side: "buy" | "sell"; price: number; remaining: number }[],
+  depth = 5,
 ): { bids: Level[]; asks: Level[] } {
   const asks = [
     ...orders.filter((order) => order.side === "sell").map((order) => ({ price: order.price, qty: order.remaining, house: false })),
-    ...houseLevels(price, "sell").map((level) => ({ ...level, house: true })),
+    ...houseLevels(price, "sell", depth).map((level) => ({ ...level, house: true })),
   ]
     .sort((a, b) => a.price - b.price)
-    .slice(0, 5);
+    .slice(0, depth);
   const bids = [
     ...orders.filter((order) => order.side === "buy").map((order) => ({ price: order.price, qty: order.remaining, house: false })),
-    ...houseLevels(price, "buy").map((level) => ({ ...level, house: true })),
+    ...houseLevels(price, "buy", depth).map((level) => ({ ...level, house: true })),
   ]
     .sort((a, b) => b.price - a.price)
-    .slice(0, 5);
+    .slice(0, depth);
   return { bids, asks };
 }
 
-function houseLevels(price: number, side: "buy" | "sell") {
+function houseLevels(price: number, side: "buy" | "sell", count = 4) {
   const levels = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < count; i++) {
     const px =
       side === "sell"
         ? Math.min(999, price + i * 10)

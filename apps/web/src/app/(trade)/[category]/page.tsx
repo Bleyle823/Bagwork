@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { CryptoCard, groupLadders, HomeBoard, LadderCard } from "@/components/trade/board";
 import { Filters } from "@/components/trade/board";
-import { getCandles, leaderboard, listQuestions } from "@/lib/db";
+import Link from "next/link";
+import { getCandles, leaderboard, listLeagues, listQuestions } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function CategoryPage({
   try {
     questions = await listQuestions({
       category,
+      subcategory: query.league,
       q: query.q,
       rewards: query.rewards === "1",
       closing: query.closing,
@@ -39,6 +41,8 @@ export default async function CategoryPage({
     questions = [];
   }
 
+  const leagues = await listLeagues(category).catch(() => []);
+
   if (category === "crypto") {
     const { groups, rest } = groupLadders(questions);
     return (
@@ -47,11 +51,7 @@ export default async function CategoryPage({
           <h1 className="text-3xl font-semibold">Crypto</h1>
           <Filters base="/crypto" query={query} />
         </div>
-        <div className="mt-4 flex gap-2 text-sm text-[#9a9aa6]">
-          {["All", "Bitcoin", "Ethereum", "Solana"].map((item) => (
-            <span key={item} className="rounded-full bg-white/5 px-3 py-1">{item}</span>
-          ))}
-        </div>
+        <LeagueStrip category="crypto" active={query.league} leagues={leagues} />
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {rest.map((question) => (
             <CryptoCard key={question.id} question={question} />
@@ -69,6 +69,8 @@ export default async function CategoryPage({
   const featured = category === "sports" ? questions.find((question) => question.featured) : undefined;
   const candles = featured ? await getCandles(featured.outcomes.map((outcome) => outcome.id)).catch(() => []) : [];
   return (
+    <>
+    {leagues.length > 0 ? <LeagueStrip category={category} active={query.league} leagues={leagues} /> : null}
     <HomeBoard
       questions={featured ? questions : questions.map((question) => ({ ...question, featured: false }))}
       candles={candles}
@@ -79,6 +81,27 @@ export default async function CategoryPage({
       heading={titles[category]}
       empty={category === "esports" ? "That's every Esports market" : undefined}
     />
+    </>
+  );
+}
+
+function LeagueStrip({ category, active, leagues }: { category: string; active?: string; leagues: string[] }) {
+  if (leagues.length === 0) return null;
+  return (
+    <nav aria-label="Leagues" className="mx-auto flex max-w-[1240px] gap-2 overflow-x-auto px-4 pt-4 text-sm">
+      <Link href={`/${category}`} className={`shrink-0 rounded-full px-3 py-1 ${active ? "bg-white/5 text-[#c8c8d0]" : "bg-white text-black"}`}>
+        All
+      </Link>
+      {leagues.map((league) => (
+        <Link
+          key={league}
+          href={`/${category}?league=${encodeURIComponent(league)}`}
+          className={`shrink-0 rounded-full px-3 py-1 ${active === league ? "bg-white text-black" : "bg-white/5 text-[#c8c8d0]"}`}
+        >
+          {league}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

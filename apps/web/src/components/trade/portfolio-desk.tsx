@@ -17,6 +17,8 @@ export function PortfolioDesk({
   positions,
   orders,
   history,
+  pnlMicro = 0,
+  pnlSeries = [],
 }: {
   signedIn: boolean;
   cash: number;
@@ -24,6 +26,8 @@ export function PortfolioDesk({
   positions: Row[];
   orders: Row[];
   history: Row[];
+  pnlMicro?: number;
+  pnlSeries?: number[];
 }) {
   const [range, setRange] = useState<(typeof ranges)[number]>("1M");
   const [tab, setTab] = useState<"Positions" | "Orders" | "History" | "Rewards">("Positions");
@@ -56,12 +60,12 @@ export function PortfolioDesk({
               ))}
             </div>
           </div>
-          <p className="mt-2 text-4xl font-semibold">{formatUsd(history.reduce((sum, row) => sum + (row.value ?? 0), 0))}</p>
+          <p className="mt-2 text-4xl font-semibold">{formatUsd(pnlSeries.length ? pnlMicro : history.reduce((sum, row) => sum + (row.value ?? 0), 0))}</p>
           <p className="text-sm text-[#8d8d98]">
             {range === "1D" ? "Past day" : range === "1W" ? "Past week" : range === "1M" ? "Past month" : "All time"}
           </p>
           <div className="mt-4 h-16">
-            <PnlChart points={history.length ? history.map((row) => 500 + Math.round((row.value ?? 0) / 1_000_000)) : []} />
+            <PnlChart points={pnlSeries.length ? pnlSeries : []} />
           </div>
         </section>
       </div>
