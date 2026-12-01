@@ -73,4 +73,4 @@ Sign-in is a paper wallet. Deposit adds paper USDC and says so. There is no card
 
 ## Sources
 
-Public docs at `https://docs.totalis.trade`, the order book server at `https://github.com/totalistrading/order_book_server`, and the product screens. REA (`npx rea-agents setup`) is registered for Cursor; its tools load on the next agent start. The Paper design connection was unavailable, so the screens were matched from the captured product UI rather than from a design file.
+Public docs at `https://docs.totalis.trade`, the order book server at `https://github.com/totalistrading/order_book_server`, and the product screens. The Paper design connection was unavailable, so the screens were matched from the captured product UI rather than from a design file.

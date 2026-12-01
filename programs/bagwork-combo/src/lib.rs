@@ -12,6 +12,9 @@ declare_id!("2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN");
 
 pub const MARKETS_PROGRAM: Pubkey = pubkey!("FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q");
 pub const MAX_LEGS: usize = 5;
+pub const MAX_OPEN: usize = 12;
+/// First 8 bytes of sha256("account:Market") from bagwork_markets.
+pub const MARKET_DISCRIMINATOR: [u8; 8] = [219, 190, 213, 55, 0, 227, 198, 154];
 
 #[program]
 pub mod bagwork_combo {
@@ -20,9 +23,12 @@ pub mod bagwork_combo {
     pub fn open_vault(ctx: Context<OpenVault>) -> Result<()> {
         let vault = &mut ctx.accounts.vault;
         vault.owner = ctx.accounts.owner.key();
+        vault.resolver = ctx.accounts.owner.key();
         vault.bump = ctx.bumps.vault;
         vault.cash = 0;
         vault.reserved = 0;
+        vault.open_count = 0;
+        vault.open_combos = [Pubkey::default(); MAX_OPEN];
         let cash = &mut ctx.accounts.cash;
         cash.owner = ctx.accounts.owner.key();
         cash.bump = ctx.bumps.cash;
@@ -61,23 +67,38 @@ pub mod bagwork_combo {
             seen[i] = args.legs[i].market;
         }
 
+        let remaining = ctx.remaining_accounts;
+        let open = ctx.accounts.vault.open_count as usize;
+        let listed = ctx.accounts.vault.open_combos;
+        let resolver = ctx.accounts.vault.resolver;
+        let vault_key = ctx.accounts.vault.key();
+        require!(remaining.len() == n + open, ComboError::Book);
+        require!(open < MAX_OPEN, ComboError::Book);
+
+        for (index, info) in remaining.iter().take(n).enumerate() {
+            let (resolved, _) = read_market(info, &args.legs[index].market, &resolver)?;
+            require!(!resolved, ComboError::Settled);
+        }
+
         let loss = args.payout - args.stake;
         let mut losses = vec![loss];
         let mut leg_sets: Vec<Vec<Leg>> = vec![args.legs[..n].to_vec()];
-        for info in ctx.remaining_accounts {
+        for (index, info) in remaining.iter().skip(n).enumerate() {
+            require!(info.key() == &listed[index], ComboError::Book);
             let existing = Account::<ComboPosition>::try_from(info)?;
-            require!(existing.maker == ctx.accounts.vault.key(), ComboError::Book);
+            require!(existing.maker == vault_key, ComboError::Book);
             require!(existing.status == 0, ComboError::Book);
             losses.push(existing.payout.saturating_sub(existing.stake));
             leg_sets.push(existing.legs[..existing.leg_count as usize].to_vec());
         }
-        require!(losses.len() <= 12, ComboError::Book);
         let requirement = worst_case(&losses, &leg_sets);
         require!(ctx.accounts.vault.cash >= requirement, ComboError::Short);
         require!(ctx.accounts.taker_cash.cash >= args.stake, ComboError::Short);
 
         ctx.accounts.taker_cash.cash -= args.stake;
         ctx.accounts.vault.reserved = requirement;
+        ctx.accounts.vault.open_combos[open] = ctx.accounts.combo.key();
+        ctx.accounts.vault.open_count = (open as u8) + 1;
 
         let combo = &mut ctx.accounts.combo;
         combo.taker = ctx.accounts.taker.key();
@@ -91,50 +112,121 @@ pub mod bagwork_combo {
         Ok(())
     }
 
-    /// `markets` in remaining accounts follow leg order and are owned by bagwork_markets.
-    /// Status 1 pays the taker. Status 2 returns the pot to the maker's free cash.
+    /// Remaining accounts: one Bagwork market per leg, then every other open
+    /// combo on this vault, in `open_combos` order, skipping this position.
     pub fn settle(ctx: Context<Settle>) -> Result<()> {
+        let combo_key = ctx.accounts.combo.key();
+        let vault_key = ctx.accounts.vault.key();
+        let resolver = ctx.accounts.vault.resolver;
+        let listed = ctx.accounts.vault.open_combos;
+        let open = ctx.accounts.vault.open_count as usize;
         let combo = &mut ctx.accounts.combo;
         require!(combo.status == 0, ComboError::Settled);
+        require!(combo.maker == vault_key, ComboError::Book);
+        let n = combo.leg_count as usize;
+        require!(open > 0, ComboError::Book);
         require!(
-            ctx.remaining_accounts.len() == combo.leg_count as usize,
-            ComboError::Legs
+            ctx.remaining_accounts.len() == n + open - 1,
+            ComboError::Book
         );
+
         let mut won = true;
-        for (index, info) in ctx.remaining_accounts.iter().enumerate() {
-            require!(info.owner == &MARKETS_PROGRAM, ComboError::BadMarket);
-            let (resolved, winner) = read_resolution(info)?;
+        for (index, info) in ctx.remaining_accounts.iter().take(n).enumerate() {
+            let (resolved, winner) = read_market(info, &combo.legs[index].market, &resolver)?;
             require!(resolved, ComboError::Open);
             if winner != combo.legs[index].outcome_index {
                 won = false;
             }
         }
+
+        let mut skip_seen = false;
+        let mut others: Vec<ComboPosition> = Vec::new();
+        let mut other_index = 0usize;
+        for i in 0..open {
+            if listed[i] == combo_key {
+                skip_seen = true;
+                continue;
+            }
+            let info = ctx
+                .remaining_accounts
+                .get(n + other_index)
+                .ok_or(ComboError::Book)?;
+            require!(info.key() == &listed[i], ComboError::Book);
+            let existing = Account::<ComboPosition>::try_from(info)?;
+            require!(existing.maker == vault_key, ComboError::Book);
+            require!(existing.status == 0, ComboError::Book);
+            others.push((*existing).clone());
+            other_index += 1;
+        }
+        require!(skip_seen, ComboError::Book);
+
+        let profit = combo
+            .payout
+            .checked_sub(combo.stake)
+            .ok_or(ComboError::Price)?;
         if won {
-            let pot = combo.payout;
+            require!(ctx.accounts.vault.cash >= profit, ComboError::Short);
+            ctx.accounts.vault.cash -= profit;
             ctx.accounts.taker_cash.cash = ctx
                 .accounts
                 .taker_cash
                 .cash
-                .checked_add(pot)
+                .checked_add(combo.payout)
                 .ok_or(ComboError::Overflow)?;
-            ctx.accounts.vault.cash = ctx.accounts.vault.cash.saturating_sub(combo.payout - combo.stake);
             combo.status = 1;
         } else {
-            ctx.accounts.vault.cash = ctx.accounts.vault.cash.saturating_add(combo.stake);
+            ctx.accounts.vault.cash = ctx
+                .accounts
+                .vault
+                .cash
+                .checked_add(combo.stake)
+                .ok_or(ComboError::Overflow)?;
             combo.status = 2;
         }
-        ctx.accounts.vault.reserved = ctx.accounts.vault.reserved.saturating_sub(combo.payout - combo.stake);
+
+        let mut next = [Pubkey::default(); MAX_OPEN];
+        let mut count = 0u8;
+        for i in 0..open {
+            if listed[i] == combo_key {
+                continue;
+            }
+            next[count as usize] = listed[i];
+            count += 1;
+        }
+        ctx.accounts.vault.open_combos = next;
+        ctx.accounts.vault.open_count = count;
+
+        let mut losses = Vec::new();
+        let mut leg_sets = Vec::new();
+        for existing in others {
+            losses.push(existing.payout.saturating_sub(existing.stake));
+            leg_sets.push(existing.legs[..existing.leg_count as usize].to_vec());
+        }
+        ctx.accounts.vault.reserved = worst_case(&losses, &leg_sets);
         Ok(())
     }
 }
 
-/// Market account header written by bagwork_markets, after the 8-byte discriminator:
-/// authority 32, market_id 16, outcome_count 1, bump 1, resolved 1, winner 1.
-pub fn read_resolution(info: &AccountInfo) -> Result<(bool, u8)> {
+pub fn parse_market(data: &[u8]) -> Result<(Pubkey, bool, u8)> {
+    require!(data.len() >= 60, ComboError::BadMarket);
+    require!(data[..8] == MARKET_DISCRIMINATOR, ComboError::BadMarket);
+    let mut authority = [0u8; 32];
+    authority.copy_from_slice(&data[8..40]);
+    let resolved_at = 8 + 32 + 16 + 1 + 1;
+    Ok((
+        Pubkey::new_from_array(authority),
+        data[resolved_at] == 1,
+        data[resolved_at + 1],
+    ))
+}
+
+fn read_market(info: &AccountInfo, expected: &Pubkey, resolver: &Pubkey) -> Result<(bool, u8)> {
+    require!(info.key() == expected, ComboError::BadMarket);
+    require!(info.owner == &MARKETS_PROGRAM, ComboError::BadMarket);
     let data = info.try_borrow_data()?;
-    let base = 8 + 32 + 16 + 1 + 1;
-    require!(data.len() > base + 1, ComboError::BadMarket);
-    Ok((data[base] == 1, data[base + 1]))
+    let (authority, resolved, winner) = parse_market(&data)?;
+    require!(authority == *resolver, ComboError::BadMarket);
+    Ok((resolved, winner))
 }
 
 pub fn legs_conflict(a: &[Leg], b: &[Leg]) -> bool {
@@ -193,9 +285,12 @@ pub struct Leg {
 #[derive(InitSpace)]
 pub struct MakerVault {
     pub owner: Pubkey,
+    pub resolver: Pubkey,
     pub bump: u8,
     pub cash: u64,
     pub reserved: u64,
+    pub open_count: u8,
+    pub open_combos: [Pubkey; MAX_OPEN],
 }
 
 #[account]
@@ -207,7 +302,7 @@ pub struct CashAccount {
 }
 
 #[account]
-#[derive(InitSpace)]
+#[derive(InitSpace, Clone)]
 pub struct ComboPosition {
     pub taker: Pubkey,
     pub maker: Pubkey,
@@ -257,7 +352,7 @@ pub struct OpenCombo<'info> {
     pub taker_cash: Account<'info, CashAccount>,
     /// CHECK: maker vault PDA authority. The taker cannot sign as the maker.
     pub maker_owner: UncheckedAccount<'info>,
-    #[account(mut, seeds = [b"maker", maker_owner.key().as_ref()], bump = vault.bump)]
+    #[account(mut, seeds = [b"maker", maker_owner.key().as_ref()], bump = vault.bump, constraint = vault.owner == maker_owner.key())]
     pub vault: Account<'info, MakerVault>,
     #[account(
         init,
@@ -327,5 +422,19 @@ mod tests {
     fn independent_combos_add() {
         let legs = vec![vec![leg(1, 0)], vec![leg(2, 0)]];
         assert_eq!(worst_case(&[180, 180], &legs), 360);
+    }
+
+    #[test]
+    fn market_bytes_need_the_bagwork_header() {
+        assert!(parse_market(&[0u8; 8]).is_err());
+        let mut data = vec![0u8; 60];
+        data[..8].copy_from_slice(&MARKET_DISCRIMINATOR);
+        data[8] = 7;
+        data[58] = 1;
+        data[59] = 2;
+        let (authority, resolved, winner) = parse_market(&data).unwrap();
+        assert_eq!(authority.to_bytes()[0], 7);
+        assert!(resolved);
+        assert_eq!(winner, 2);
     }
 }

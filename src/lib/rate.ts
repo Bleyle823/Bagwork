@@ -1,12 +1,8 @@
-const hits = new Map<string, { n: number; t: number }>();
+import { randomBytes } from "crypto";
+import { cookies } from "next/headers";
 
-/** One caller cannot fill a bucket that other visitors share. */
-export function clientKey(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
-  const raw = forwarded || request.headers.get("x-real-ip") || "anonymous";
-  const cleaned = raw.trim().slice(0, 64).replace(/[^a-zA-Z0-9:.]/g, "");
-  return cleaned || "anonymous";
-}
+const hits = new Map<string, { n: number; t: number }>();
+const VISITOR = "bagwork_rid";
 
 export function limit(key: string, max = 40) {
   const now = Date.now();
@@ -26,4 +22,22 @@ export function limit(key: string, max = 40) {
   }
   row.n += 1;
   if (row.n > max) throw new Error("Too many requests. Wait a minute.");
+}
+
+/** Cap a visitor by a cookie this server set. Ignore forwarded-for. */
+export async function limitVisitor(prefix: string, perCookie: number, globalMax: number) {
+  limit(`${prefix}:all`, globalMax);
+  const jar = await cookies();
+  let id = jar.get(VISITOR)?.value ?? "";
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(id)) {
+    id = randomBytes(18).toString("base64url");
+    jar.set(VISITOR, id, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+  }
+  limit(`${prefix}:${id}`, perCookie);
 }
