@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@bagwork/engine", "@bagwork/venues", "@bagwork/sdk"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   async headers() {
     return [
