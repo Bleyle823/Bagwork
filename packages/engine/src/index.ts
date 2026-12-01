@@ -1,5 +1,5 @@
 export { legsConflict, worstCaseLoss, grossLock, type BookItem } from "./collateral";
-export { execute, renormalize, type Book, type Resting, type Snap } from "./engine";
+export { execute, renormalize, touchLadder, type Book, type Level, type Resting, type Snap } from "./engine";
 export {
   TAKER_FEE_BPS,
   PROFIT_FEE_BPS,

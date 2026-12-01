@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execute, renormalize, type Book } from "./engine";
+import { execute, renormalize, touchLadder, type Book } from "./engine";
 
 function book(): Book {
   return {
@@ -13,6 +13,14 @@ function book(): Book {
     ],
   };
 }
+
+test("the touch shows resting size ahead of the house", () => {
+  const ladder = touchLadder(570, [{ side: "sell", price: 560, remaining: 5_000_000 }]);
+  assert.equal(ladder.asks[0]?.price, 560);
+  assert.equal(ladder.asks[0]?.house, false);
+  assert.equal(ladder.asks[1]?.house, true);
+  assert.ok(ladder.bids[0] && ladder.bids[0].price < 570);
+});
 
 test("prices in a question stay a complete set", () => {
   const outcomes = book().outcomes;

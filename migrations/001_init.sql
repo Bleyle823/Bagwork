@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash text PRIMARY KEY,
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT (now() + interval '30 days')
 );
 
 CREATE TABLE IF NOT EXISTS questions (
@@ -114,6 +115,8 @@ ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS pin boolean NOT NULL DEFAULT false
 ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS short_name text NOT NULL DEFAULT '';
 ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS badge text NOT NULL DEFAULT '';
 ALTER TABLE fills ADD COLUMN IF NOT EXISTS taker_name text;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE sessions SET expires_at = created_at + interval '30 days' WHERE expires_at IS NULL;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS image_url text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS source text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS external_id text;

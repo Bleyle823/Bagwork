@@ -97,6 +97,28 @@ export function renormalize(outcomes: Snap[], outcomeId: string, nextPrice: numb
   fixer.price = Math.max(1, Math.min(999, fixer.price + drift));
 }
 
+export type Level = { price: number; qty: number; house: boolean };
+
+/** Touch the ticket shows: resting orders first, then house size. */
+export function touchLadder(
+  price: number,
+  orders: { side: "buy" | "sell"; price: number; remaining: number }[],
+): { bids: Level[]; asks: Level[] } {
+  const asks = [
+    ...orders.filter((order) => order.side === "sell").map((order) => ({ price: order.price, qty: order.remaining, house: false })),
+    ...houseLevels(price, "sell").map((level) => ({ ...level, house: true })),
+  ]
+    .sort((a, b) => a.price - b.price)
+    .slice(0, 5);
+  const bids = [
+    ...orders.filter((order) => order.side === "buy").map((order) => ({ price: order.price, qty: order.remaining, house: false })),
+    ...houseLevels(price, "buy").map((level) => ({ ...level, house: true })),
+  ]
+    .sort((a, b) => b.price - a.price)
+    .slice(0, 5);
+  return { bids, asks };
+}
+
 function houseLevels(price: number, side: "buy" | "sell") {
   const levels = [];
   for (let i = 0; i < 4; i++) {

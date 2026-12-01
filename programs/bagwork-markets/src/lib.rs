@@ -120,34 +120,25 @@ pub mod bagwork_markets {
             return err!(MarketError::Side);
         }
 
+        settle_self(book, trader, &mut ctx.accounts.market)?;
         Ok(())
     }
 
-    /// Settle the best bid and ask. Both traders are named accounts, so the
-    /// seller is paid and the buyer receives the shares.
+    /// Settle one crossing pair. The bid and ask accounts are the two resting
+    /// traders, so the seller is paid and the buyer receives the shares.
     pub fn match_orders(ctx: Context<MatchOrders>) -> Result<()> {
-        let market = &ctx.accounts.market;
-        require!(!market.resolved, MarketError::Resolved);
+        require!(!ctx.accounts.market.resolved, MarketError::Resolved);
+        let market_key = ctx.accounts.market.key();
+        require!(ctx.accounts.bid_trader.market == market_key, MarketError::Trader);
+        require!(ctx.accounts.ask_trader.market == market_key, MarketError::Trader);
         let book = &mut ctx.accounts.book;
-        book.bids
-            .sort_by(|a, b| b.price_tenths.cmp(&a.price_tenths).then(a.id.cmp(&b.id)));
-        book.asks
-            .sort_by(|a, b| a.price_tenths.cmp(&b.price_tenths).then(a.id.cmp(&b.id)));
-        let (bid, ask) = match (book.bids.first(), book.asks.first()) {
-            (Some(bid), Some(ask)) => (*bid, *ask),
-            _ => return err!(MarketError::NoCross),
-        };
-        require!(bid.outcome_index == ask.outcome_index, MarketError::NoCross);
-        require!(bid.price_tenths >= ask.price_tenths, MarketError::NoCross);
+        sort_book(book);
+        let (bid_index, ask_index) = first_cross(book, true, None).ok_or(MarketError::NoCross)?;
+        let bid = book.bids[bid_index];
+        let ask = book.asks[ask_index];
         require!(ctx.accounts.bid_trader.owner == bid.owner, MarketError::Trader);
         require!(ctx.accounts.ask_trader.owner == ask.owner, MarketError::Trader);
-        require!(ctx.accounts.bid_trader.market == market.key(), MarketError::Trader);
-        require!(ctx.accounts.ask_trader.market == market.key(), MarketError::Trader);
-        let qty = bid.qty.min(ask.qty);
-        let paid = cost(qty, ask.price_tenths)?;
-        let locked = cost(qty, bid.price_tenths)?;
-        let refund = locked.saturating_sub(paid);
-        let index = ask.outcome_index as usize;
+        let (qty, paid, refund, index) = fill_amounts(&bid, &ask)?;
         ctx.accounts.ask_trader.cash = ctx
             .accounts
             .ask_trader
@@ -163,16 +154,8 @@ pub mod bagwork_markets {
             .cash
             .checked_add(refund)
             .ok_or(MarketError::Overflow)?;
-        if bid.qty == qty {
-            book.bids.remove(0);
-        } else {
-            book.bids[0].qty = bid.qty - qty;
-        }
-        if ask.qty == qty {
-            book.asks.remove(0);
-        } else {
-            book.asks[0].qty = ask.qty - qty;
-        }
+        apply_qty(book, bid_index, ask_index, qty);
+        ctx.accounts.market.volume = ctx.accounts.market.volume.saturating_add(paid);
         Ok(())
     }
 
@@ -223,6 +206,77 @@ fn push_order(side: &mut Vec<Resting>, order: Resting) -> Result<()> {
     require!(side.len() < MAX_ORDERS, MarketError::BookFull);
     side.push(order);
     Ok(())
+}
+
+fn sort_book(book: &mut Book) {
+    book.bids
+        .sort_by(|a, b| b.price_tenths.cmp(&a.price_tenths).then(a.id.cmp(&b.id)));
+    book.asks
+        .sort_by(|a, b| a.price_tenths.cmp(&b.price_tenths).then(a.id.cmp(&b.id)));
+}
+
+/// `distinct` keeps only crosses between two different traders.
+/// `owner`, when set, keeps only that trader's own two-sided cross.
+fn first_cross(book: &Book, distinct: bool, owner: Option<Pubkey>) -> Option<(usize, usize)> {
+    for (bid_index, bid) in book.bids.iter().enumerate() {
+        for (ask_index, ask) in book.asks.iter().enumerate() {
+            if ask.outcome_index != bid.outcome_index || bid.price_tenths < ask.price_tenths {
+                continue;
+            }
+            if let Some(owner) = owner {
+                if bid.owner != owner || ask.owner != owner {
+                    continue;
+                }
+            }
+            let same = bid.owner == ask.owner;
+            if distinct && same {
+                continue;
+            }
+            if !distinct && !same {
+                continue;
+            }
+            return Some((bid_index, ask_index));
+        }
+    }
+    None
+}
+
+fn fill_amounts(bid: &Resting, ask: &Resting) -> Result<(u64, u64, u64, usize)> {
+    let qty = bid.qty.min(ask.qty);
+    let paid = cost(qty, ask.price_tenths)?;
+    let locked = cost(qty, bid.price_tenths)?;
+    let refund = locked.saturating_sub(paid);
+    Ok((qty, paid, refund, ask.outcome_index as usize))
+}
+
+fn apply_qty(book: &mut Book, bid_index: usize, ask_index: usize, qty: u64) {
+    if book.bids[bid_index].qty == qty {
+        book.bids.remove(bid_index);
+    } else {
+        book.bids[bid_index].qty -= qty;
+    }
+    if book.asks[ask_index].qty == qty {
+        book.asks.remove(ask_index);
+    } else {
+        book.asks[ask_index].qty -= qty;
+    }
+}
+
+fn settle_self(book: &mut Book, trader: &mut Trader, market: &mut Market) -> Result<()> {
+    loop {
+        sort_book(book);
+        let Some((bid_index, ask_index)) = first_cross(book, false, Some(trader.owner)) else {
+            return Ok(());
+        };
+        let bid = book.bids[bid_index];
+        let ask = book.asks[ask_index];
+        let (qty, paid, refund, index) = fill_amounts(&bid, &ask)?;
+        trader.cash = trader.cash.checked_add(paid).ok_or(MarketError::Overflow)?;
+        trader.shares[index] = trader.shares[index].checked_add(qty).ok_or(MarketError::Overflow)?;
+        trader.cash = trader.cash.checked_add(refund).ok_or(MarketError::Overflow)?;
+        apply_qty(book, bid_index, ask_index, qty);
+        market.volume = market.volume.saturating_add(paid);
+    }
 }
 
 
@@ -411,6 +465,7 @@ pub struct Trade<'info> {
 
 #[derive(Accounts)]
 pub struct MatchOrders<'info> {
+    #[account(mut)]
     pub market: Account<'info, Market>,
     #[account(mut, seeds = [b"book", market.key().as_ref()], bump = book.bump, has_one = market)]
     pub book: Account<'info, Book>,

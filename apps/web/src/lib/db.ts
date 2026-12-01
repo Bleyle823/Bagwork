@@ -493,16 +493,21 @@ export async function createAccount(displayName: string, tokenHash: string) {
       `INSERT INTO accounts (id, address, display_name, cash_micro) VALUES ($1,$2,$3,$4)`,
       [id, address, name, 1_000_000_000],
     );
-    await client.query(`INSERT INTO sessions (token_hash, account_id) VALUES ($1,$2)`, [tokenHash, id]);
+    await client.query(
+      `INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1,$2, now() + interval '30 days')`,
+      [tokenHash, id],
+    );
     return { accountId: id, address, displayName: name, cashMicro: 1_000_000_000 } satisfies SessionView;
   });
 }
 
 export async function sessionByHash(tokenHash: string): Promise<SessionView | null> {
   await ready();
+  await pool.query(`DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= now()`);
   const result = await pool.query(
     `SELECT a.id, a.address, a.display_name, a.cash_micro
-     FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1`,
+     FROM sessions s JOIN accounts a ON a.id = s.account_id
+     WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash],
   );
   const row = result.rows[0];
@@ -513,6 +518,20 @@ export async function sessionByHash(tokenHash: string): Promise<SessionView | nu
     displayName: row.display_name,
     cashMicro: Number(row.cash_micro),
   };
+}
+
+export async function restingOrders(questionId: string): Promise<{ outcomeId: string; side: "buy" | "sell"; price: number; remaining: number }[]> {
+  await ready();
+  const result = await pool.query(
+    `SELECT outcome_id, side, price_tenths, remaining_micro FROM orders WHERE question_id = $1 AND status = 'open'`,
+    [questionId],
+  );
+  return result.rows.map((row) => ({
+    outcomeId: row.outcome_id as string,
+    side: row.side as "buy" | "sell",
+    price: row.price_tenths as number,
+    remaining: Number(row.remaining_micro),
+  }));
 }
 
 export async function deleteSession(tokenHash: string) {

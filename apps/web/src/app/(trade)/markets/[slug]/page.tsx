@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { ChanceChart } from "@/components/trade/chart";
 import { Crest, When } from "@/components/trade/bits";
 import { Ticket } from "@/components/trade/ticket";
-import { getCandles, getQuestion, recentFills } from "@/lib/db";
+import { touchLadder } from "@bagwork/engine";
+import { getCandles, getQuestion, recentFills, restingOrders } from "@/lib/db";
 import { readSession } from "@/lib/session";
-import { formatAsk, formatPct, formatUsd, formatVol } from "@/lib/money";
+import { formatAsk, formatPct, formatShares, formatUsd, formatVol } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -13,10 +14,11 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
   const { slug } = await params;
   const question = await getQuestion(slug).catch(() => null);
   if (!question) notFound();
-  const [candles, session, fills] = await Promise.all([
+  const [candles, session, fills, resting] = await Promise.all([
     getCandles(question.outcomes.map((outcome) => outcome.id)).catch(() => []),
     readSession().catch(() => null),
     recentFills(40).catch(() => []),
+    restingOrders(question.id).catch(() => []),
   ]);
   const series = question.outcomes.map((outcome) => ({
     name: outcome.name,
@@ -60,6 +62,40 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
               {outcome.name} {formatPct(outcome.priceTenths)} · {formatAsk(outcome.priceTenths)}
             </span>
           ))}
+        </div>
+        <h2 className="mt-8 text-sm text-[#9a9aa6]">Book</h2>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          {question.outcomes.slice(0, 2).map((outcome) => {
+            const ladder = touchLadder(
+              outcome.priceTenths,
+              resting.filter((order) => order.outcomeId === outcome.id),
+            );
+            return (
+              <div key={outcome.id} className="rounded-2xl border border-white/5 bg-[#141418] p-3 text-sm">
+                <p className="mb-2 font-medium">{outcome.name}</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="mb-1 text-xs text-[#9a9aa6]">Bids</p>
+                    {ladder.bids.map((level) => (
+                      <p key={`b-${level.price}-${level.house}`} className="flex justify-between py-0.5">
+                        <span className="text-[#3dd68c]">{formatAsk(level.price)}</span>
+                        <span className="text-[#9a9aa6]">{formatShares(level.qty)}</span>
+                      </p>
+                    ))}
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs text-[#9a9aa6]">Asks</p>
+                    {ladder.asks.map((level) => (
+                      <p key={`a-${level.price}-${level.house}`} className="flex justify-between py-0.5">
+                        <span className="text-[#ffb4bc]">{formatAsk(level.price)}</span>
+                        <span className="text-[#9a9aa6]">{formatShares(level.qty)}</span>
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
         <h2 className="mt-8 text-sm text-[#9a9aa6]">Recent trades</h2>
         <ul className="mt-2 divide-y divide-white/5 text-sm">

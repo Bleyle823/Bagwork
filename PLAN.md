@@ -29,7 +29,8 @@ That search is exact for 12 positions (`2^12`) in `src/lib/collateral.ts` and in
 - A market is 2–8 outcomes and a book of 16 bids and 16 asks.
 - Traders deposit SPL USDC into the market vault. Cash and shares are then an internal ledger backed by that token account.
 - `mint_set` spends `qty` micro-USDC and credits `qty` shares of every outcome. A resolved winner redeems 1:1. Losers redeem nothing.
-- `place_order` locks cash for a bid or shares for an ask, then matches when the signing trader is on one side of the touch. A full crank that settles both resting accounts in one instruction is the next program change; the account list has to name both traders.
+- `place_order` locks cash for a bid or shares for an ask, then settles only a cross where both sides belong to that trader.
+- `match_orders` names the bid trader and the ask trader and settles one crossing pair on the same outcome. The seller is paid and the buyer receives the shares. A price improvement is refunded to the bidder.
 
 `bagwork_combo` (`2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN`)
 
@@ -53,7 +54,7 @@ Postgres (Neon in development, and the hosted app database when Cursor injects `
 
 `src/lib/pricing.ts` asks three makers (Keel, Northline, Sable) for a payout. Vig is a haircut on the fair payout `stake / joint chance`. The taker fee is 1% of stake, on top. Cash out is 94% of `payout × current joint chance`.
 
-The first request creates `migrations/001_init.sql` if needed and seeds the board: Premier League, a live NBA game, soccer, CS2, BTC/ETH/SOL thresholds, Fed and CPI, and the S&P and oil legs used on the combo slip. Short-dated markets roll forward when they expire so the board stays open.
+The first request creates `migrations/001_init.sql` if needed, then loads open Polymarket and Kalshi events, their prices, and the logos those venues publish. Paper trades move those prices locally. Sessions expire after 30 days.
 
 ## The interface
 
@@ -68,7 +69,6 @@ Sign-in is a paper wallet. Deposit adds paper USDC and says so. There is no card
 - HyperCore, HyperEVM, and HIP-4 precompiles. Replaced by the two Solana programs.
 - The production RFQ websocket, API keys, and wallet session signatures. The app uses HTTP and an httpOnly session.
 - Real USDC, real teams' logo files, and the Totalis name.
-- A full dual-account crank inside one Solana instruction. Called out above.
 - Exact worst-case search past 12 open combos. The fallback is the sum.
 
 ## Sources
