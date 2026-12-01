@@ -1,0 +1,6 @@
+---
+title: Indexer
+description: How the board stays fast.
+---
+
+`apps/indexer` polls Polymarket Gamma and the public Kalshi market list. The web app reads Postgres and an SSE of touches at `/api/touches`. Outcome history for the charts is sampled into the candles table. A Goldsky pipeline config for the program logs is in `infra/goldsky/pipeline.yaml`.

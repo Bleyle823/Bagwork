@@ -15,10 +15,16 @@
 
 # next.js
 /.next/
+apps/web/.next/
+apps/web/.data/
 /out/
 
 # production
 /build
+
+# rust / anchor
+/target
+.anchor
 
 # misc
 .DS_Store

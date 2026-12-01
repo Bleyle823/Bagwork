@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="220" viewBox="0 0 880 220">
+  <rect width="880" height="220" fill="#0e0e11"/>
+  <rect x="40" y="60" width="180" height="90" rx="14" fill="#1c1c20" stroke="#f4f4f5"/>
+  <text x="60" y="100" fill="#f4f4f5" font-size="16" font-family="sans-serif">Gross</text>
+  <text x="60" y="124" fill="#9a9aa6" font-size="13" font-family="sans-serif">USDC in the vault</text>
+  <rect x="280" y="60" width="180" height="90" rx="14" fill="#1c1c20" stroke="#ff5a1f"/>
+  <text x="300" y="100" fill="#f4f4f5" font-size="16" font-family="sans-serif">Locked</text>
+  <text x="300" y="124" fill="#9a9aa6" font-size="13" font-family="sans-serif">open parlay</text>
+  <rect x="520" y="60" width="180" height="90" rx="14" fill="#1c1c20" stroke="#3dd68c"/>
+  <text x="540" y="100" fill="#f4f4f5" font-size="16" font-family="sans-serif">Free</text>
+  <text x="540" y="124" fill="#9a9aa6" font-size="13" font-family="sans-serif">gross minus locked</text>
+</svg>

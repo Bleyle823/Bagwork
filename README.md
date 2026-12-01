@@ -1,57 +1,49 @@
 # Bagwork
 
-Prediction markets and combos on Solana. The trading app is a paper book with the same rules as the Anchor programs in `programs/`: a complete-set order book, request-for-quote combos of two to five legs, and maker collateral that locks the worst case instead of the sum.
+Prediction markets and parlays on Solana. Singles use Polymarket the way Totalis uses Hyperliquid: the yes/no ticket, the book, and the price history come from Polymarket. Parlays follow the Totalis Solana workflow in [docs/parlay-workflow.md](docs/parlay-workflow.md). Kalshi is a second public catalog. Settlement is the Bagwork programs on Solana devnet, in test USDC.
 
-This deployment does not move real USDC. Sign in creates a paper wallet with $1,000 paper USDC.
+![Product split](docs/diagrams/product-split.svg)
 
 ## Run it
 
 ```bash
 npm install
 cp .env.example .env.local
-# Put a Postgres connection string in DATABASE_URL.
 npm run dev
 ```
 
-The dev server listens on port 3847. The first request creates the schema and loads open markets from Polymarket and Kalshi, including their published team logos and prices. Trading stays in paper USDC.
+The app listens on port 3847. Leave `DATABASE_URL` empty and the book is stored in `apps/web/.data`. Set `DATABASE_URL` to use Postgres. The first request creates the schema and loads open markets from Polymarket and Kalshi.
 
 ```bash
 npm test
-npm run build
+npm run index
+npm run rfq
 ```
 
-`DATABASE_URL` is required. Without it the markets pages report that the book is unavailable. A Neon project named `bagwork` is the database this app was designed against. Cursor hosting can also inject its own Postgres from `cursor-app.json` and `migrations/001_init.sql`; the app seeds an empty database on startup.
+Set `NEXT_PUBLIC_PRIVY_APP_ID` to turn on the embedded Solana wallet. Without it, sign-in is a devnet session and the deposit dialog says Privy is not configured.
 
 ## Where to click
 
-- `/` landing
-- `/markets` the board: sports, futures, live game, leaderboard
-- `/crypto`, `/esports`, `/sports`, `/economics`, `/finance`
-- a market page: buy, sell, market or limit, build a combo
-- `/combo` the slip, maker quotes, place
-- `/portfolio` shares, resting orders, cash out
-- `/social` the weekly board and the tape
+- `/markets` the board, including the weekly leaderboard card
+- `/portfolio` cash, positions, profit and loss, deposit
+- `/social` the feed, a profile popover, and the leaderboard
+- `/combo` the slip
+- a market page for the ticket and the book
 
 ## Layout
 
+Each directory can be copied into its own repository later.
+
 | Path | What it is |
 | --- | --- |
-| `src/app` | Landing and the trading app |
-| `src/lib/engine.ts` | Complete-set matching |
-| `src/lib/collateral.ts` | Worst-case combo lock |
-| `src/lib/pricing.ts` | Maker quotes and the 1% taker fee |
-| `programs/bagwork-markets` | On-chain book |
-| `programs/bagwork-combo` | On-chain vault |
-| `PLAN.md` | How the public Totalis design maps onto this repo |
+| `apps/web` | Next.js trading app |
+| `apps/indexer` | Polymarket and Kalshi poller |
+| `apps/rfq` | Quote service |
+| `packages/engine` | Matcher, collateral, fees |
+| `packages/venues` | Venue adapters |
+| `packages/sdk` | Typed client |
+| `programs` | Anchor programs, including `bagwork-vault` |
+| `infra/goldsky` | Pipeline config for program logs |
+| `docs` | Parlay workflow and diagrams |
 
-Build the programs with Anchor 0.31 when the Solana toolchain is installed:
-
-```bash
-anchor build
-```
-
-The combo crate also has plain unit tests for the collateral rule:
-
-```bash
-cargo test --manifest-path programs/bagwork-combo/Cargo.toml --lib
-```
+Program ids and the devnet faucet are in `.env.example`. `scripts/deploy-devnet.ps1` deploys once the Solana and Anchor CLIs are installed. The vault id in that file is a placeholder until its keypair exists. The longer write-up belongs on the Bagwork Mintlify site. These pages are the git copy.

@@ -1,5 +1,5 @@
 [workspace]
-members = ["programs/bagwork-markets", "programs/bagwork-combo"]
+members = ["programs/bagwork-markets", "programs/bagwork-combo", "programs/bagwork-vault"]
 resolver = "2"
 
 [workspace.dependencies]

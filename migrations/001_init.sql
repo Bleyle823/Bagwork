@@ -117,7 +117,17 @@ ALTER TABLE fills ADD COLUMN IF NOT EXISTS taker_name text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS image_url text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS source text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS external_id text;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS meta jsonb;
 ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS image_url text;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS privy_user_id text;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS trading_enabled boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  followed_name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (follower_id, followed_name)
+);
 
 DO $$
 BEGIN

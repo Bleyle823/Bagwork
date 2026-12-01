@@ -8,6 +8,12 @@ skip-lint = false
 [programs.localnet]
 bagwork_markets = "FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q"
 bagwork_combo = "2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN"
+bagwork_vault = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"
+
+[programs.devnet]
+bagwork_markets = "FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q"
+bagwork_combo = "2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN"
+bagwork_vault = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"
 
 [provider]
 cluster = "localnet"

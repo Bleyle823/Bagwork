@@ -67,15 +67,14 @@ pub mod bagwork_combo {
             seen[i] = args.legs[i].market;
         }
 
-        let remaining = ctx.remaining_accounts;
         let open = ctx.accounts.vault.open_count as usize;
         let listed = ctx.accounts.vault.open_combos;
         let resolver = ctx.accounts.vault.resolver;
         let vault_key = ctx.accounts.vault.key();
-        require!(remaining.len() == n + open, ComboError::Book);
+        require!(ctx.remaining_accounts.len() == n + open, ComboError::Book);
         require!(open < MAX_OPEN, ComboError::Book);
 
-        for (index, info) in remaining.iter().take(n).enumerate() {
+        for (index, info) in ctx.remaining_accounts.iter().take(n).enumerate() {
             let (resolved, _) = read_market(info, &args.legs[index].market, &resolver)?;
             require!(!resolved, ComboError::Settled);
         }
@@ -83,9 +82,9 @@ pub mod bagwork_combo {
         let loss = args.payout - args.stake;
         let mut losses = vec![loss];
         let mut leg_sets: Vec<Vec<Leg>> = vec![args.legs[..n].to_vec()];
-        for (index, info) in remaining.iter().skip(n).enumerate() {
-            require!(info.key() == &listed[index], ComboError::Book);
-            let existing = Account::<ComboPosition>::try_from(info)?;
+        for (index, info) in ctx.remaining_accounts.iter().skip(n).enumerate() {
+            require!(info.key() == listed[index], ComboError::Book);
+            let existing = read_position(info)?;
             require!(existing.maker == vault_key, ComboError::Book);
             require!(existing.status == 0, ComboError::Book);
             losses.push(existing.payout.saturating_sub(existing.stake));
@@ -120,21 +119,22 @@ pub mod bagwork_combo {
         let resolver = ctx.accounts.vault.resolver;
         let listed = ctx.accounts.vault.open_combos;
         let open = ctx.accounts.vault.open_count as usize;
-        let combo = &mut ctx.accounts.combo;
-        require!(combo.status == 0, ComboError::Settled);
-        require!(combo.maker == vault_key, ComboError::Book);
-        let n = combo.leg_count as usize;
+        let status = ctx.accounts.combo.status;
+        let maker = ctx.accounts.combo.maker;
+        let n = ctx.accounts.combo.leg_count as usize;
+        let stake = ctx.accounts.combo.stake;
+        let payout = ctx.accounts.combo.payout;
+        let legs = ctx.accounts.combo.legs;
+        require!(status == 0, ComboError::Settled);
+        require!(maker == vault_key, ComboError::Book);
         require!(open > 0, ComboError::Book);
-        require!(
-            ctx.remaining_accounts.len() == n + open - 1,
-            ComboError::Book
-        );
+        require!(ctx.remaining_accounts.len() == n + open - 1, ComboError::Book);
 
         let mut won = true;
         for (index, info) in ctx.remaining_accounts.iter().take(n).enumerate() {
-            let (resolved, winner) = read_market(info, &combo.legs[index].market, &resolver)?;
+            let (resolved, winner) = read_market(info, &legs[index].market, &resolver)?;
             require!(resolved, ComboError::Open);
-            if winner != combo.legs[index].outcome_index {
+            if winner != legs[index].outcome_index {
                 won = false;
             }
         }
@@ -147,23 +147,17 @@ pub mod bagwork_combo {
                 skip_seen = true;
                 continue;
             }
-            let info = ctx
-                .remaining_accounts
-                .get(n + other_index)
-                .ok_or(ComboError::Book)?;
-            require!(info.key() == &listed[i], ComboError::Book);
-            let existing = Account::<ComboPosition>::try_from(info)?;
+            let info = ctx.remaining_accounts.get(n + other_index).ok_or(ComboError::Book)?;
+            require!(info.key() == listed[i], ComboError::Book);
+            let existing = read_position(info)?;
             require!(existing.maker == vault_key, ComboError::Book);
             require!(existing.status == 0, ComboError::Book);
-            others.push((*existing).clone());
+            others.push(existing);
             other_index += 1;
         }
         require!(skip_seen, ComboError::Book);
 
-        let profit = combo
-            .payout
-            .checked_sub(combo.stake)
-            .ok_or(ComboError::Price)?;
+        let profit = payout.checked_sub(stake).ok_or(ComboError::Price)?;
         if won {
             require!(ctx.accounts.vault.cash >= profit, ComboError::Short);
             ctx.accounts.vault.cash -= profit;
@@ -171,17 +165,17 @@ pub mod bagwork_combo {
                 .accounts
                 .taker_cash
                 .cash
-                .checked_add(combo.payout)
+                .checked_add(payout)
                 .ok_or(ComboError::Overflow)?;
-            combo.status = 1;
+            ctx.accounts.combo.status = 1;
         } else {
             ctx.accounts.vault.cash = ctx
                 .accounts
                 .vault
                 .cash
-                .checked_add(combo.stake)
+                .checked_add(stake)
                 .ok_or(ComboError::Overflow)?;
-            combo.status = 2;
+            ctx.accounts.combo.status = 2;
         }
 
         let mut next = [Pubkey::default(); MAX_OPEN];
@@ -220,8 +214,15 @@ pub fn parse_market(data: &[u8]) -> Result<(Pubkey, bool, u8)> {
     ))
 }
 
+fn read_position(info: &AccountInfo) -> Result<ComboPosition> {
+    require!(info.owner == &ID, ComboError::Book);
+    let data = info.try_borrow_data()?;
+    let mut slice: &[u8] = &data;
+    ComboPosition::try_deserialize(&mut slice).map_err(|_| error!(ComboError::Book))
+}
+
 fn read_market(info: &AccountInfo, expected: &Pubkey, resolver: &Pubkey) -> Result<(bool, u8)> {
-    require!(info.key() == expected, ComboError::BadMarket);
+    require!(info.key() == *expected, ComboError::BadMarket);
     require!(info.owner == &MARKETS_PROGRAM, ComboError::BadMarket);
     let data = info.try_borrow_data()?;
     let (authority, resolved, winner) = parse_market(&data)?;
@@ -302,7 +303,7 @@ pub struct CashAccount {
 }
 
 #[account]
-#[derive(InitSpace, Clone)]
+#[derive(InitSpace)]
 pub struct ComboPosition {
     pub taker: Pubkey,
     pub maker: Pubkey,
