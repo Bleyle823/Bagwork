@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/mark";
+import { Modal } from "@/components/ui";
 import { formatUsd } from "@/lib/money";
-import { DepositDialog } from "./deposit";
 import type { SessionView } from "@/lib/types";
+import { DepositDialog } from "./deposit";
 import { useAuth } from "./state";
 
 const tabs = [
@@ -24,115 +25,164 @@ export function Shell({ session, children }: { session: SessionView | null; chil
   const openAuth = useAuth();
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
-  const onCombo = pathname === "/combo";
+  const combo = pathname.startsWith("/combo");
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function submitSearch(event: React.FormEvent) {
     event.preventDefault();
-    const q = query.trim();
-    if (onCombo) {
-      router.push(q ? `/combo?q=${encodeURIComponent(q)}` : "/combo");
-      return;
-    }
-    router.push(q ? `/markets?q=${encodeURIComponent(q)}` : "/markets");
+    const text = query.trim();
+    const base = combo ? "/combo" : "/markets";
+    router.push(text ? `${base}?q=${encodeURIComponent(text)}` : base);
+    setSearchOpen(false);
   }
 
   return (
-    <div className="min-h-screen bg-[#0e0e11] text-[#f4f4f5]">
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-[#0e0e11]/90 backdrop-blur">
+    <div className="min-h-screen bg-[#1a1a1a] text-[#f4f4f5]">
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#1a1a1a]">
         <div className="flex h-14 items-center gap-4 px-4">
-          <Link href="/markets" aria-label="Bagwork markets">
-            <Wordmark className="text-xs sm:text-sm" />
+          <Link href="/markets" aria-label="Bagwork markets" className="shrink-0">
+            <Wordmark className="text-[13px]" />
           </Link>
-          <nav className="hidden items-center gap-5 text-sm text-[#c8c8d0] sm:flex">
-            <Link href="/markets" className={pathname.startsWith("/markets") ? "text-white" : ""}>
+          <nav aria-label="Primary" className="flex items-center gap-4 text-sm text-[#c8c8d0]">
+            <Link href="/markets" className={pathname.startsWith("/markets") || pathname === "/" ? "text-white" : "hover:text-white"}>
               Markets
             </Link>
-            {session ? (
-              <Link href="/portfolio" className={pathname === "/portfolio" ? "text-white" : ""}>
-                Portfolio
-              </Link>
-            ) : null}
-            <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-white" : ""}>
+            <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-white" : "hover:text-white"}>
               Social
             </Link>
-            {onCombo ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#5b4dff] py-1 pl-3 pr-1 text-sm text-white">
+            {combo ? (
+              <Link href="/markets" aria-label="Leave Combo" className="inline-flex items-center gap-1.5 rounded-full bg-[#2a2448] px-3 py-1 text-sm text-white">
+                <ComboGlyph />
                 Combo
-                <Link href="/markets" aria-label="Leave Combo" className="grid h-5 w-5 place-items-center rounded-full text-base leading-none">
-                  ×
-                </Link>
-              </span>
+                <span aria-hidden className="text-[#b7b3d6]">×</span>
+              </Link>
             ) : null}
           </nav>
-          <form className="mx-auto hidden max-w-md flex-1 md:block" onSubmit={submitSearch}>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={onCombo ? "Search markets you can combine" : "Search markets and traders..."}
-              aria-label={onCombo ? "Search markets you can combine" : "Search markets and traders"}
-              className="w-full rounded-full border border-white/10 bg-[#1a1a1e] px-4 py-2 text-sm outline-none placeholder:text-[#8d8d98]"
-            />
-          </form>
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="mx-auto flex h-9 min-w-0 max-w-md flex-1 items-center justify-between rounded-full bg-[#272727] px-4 text-sm text-[#8e8e98]"
+          >
+            <span className="truncate">{combo ? "Search markets you can combine" : "Search markets and traders..."}</span>
+            <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-[#a1a1aa]">⌘K</kbd>
+          </button>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setDepositOpen(true)} className="rounded-full bg-[#2a2a30] px-4 py-1.5 text-sm">
-              Deposit
-            </button>
+            <div className="relative">
+              <button type="button" aria-label="Language" onClick={() => setLangOpen((open) => !open)} className="grid h-9 w-9 place-items-center rounded-full text-[#c8c8d0] hover:bg-white/5">
+                <Globe />
+              </button>
+              {langOpen ? (
+                <div className="absolute right-0 top-11 z-40 w-36 rounded-xl border border-white/10 bg-[#1c1c20] p-1 text-sm shadow-xl">
+                  <p className="rounded-lg bg-white/10 px-3 py-2">English</p>
+                </div>
+              ) : null}
+            </div>
             {session ? (
-              <>
-                <Link href="/portfolio" className="shrink-0 text-sm text-[#d7d7de]">
-                  {formatUsd(session.cashMicro)}
-                </Link>
-                <form action="/api/session" method="post">
-                  <button
-                    type="button"
-                    className="rounded-full bg-[#222228] px-3 py-1.5 text-sm"
-                    onClick={async () => {
-                      await fetch("/api/session", { method: "DELETE" });
-                      router.refresh();
-                    }}
-                  >
-                    {session.displayName}
-                  </button>
-                </form>
-              </>
+              <div className="relative">
+                <button type="button" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)} className="rounded-full bg-[#272727] px-3 py-1.5 text-sm">
+                  {formatUsd(session.cashMicro)} · {session.displayName}
+                </button>
+                {menuOpen ? (
+                  <div role="menu" className="absolute right-0 top-11 z-40 w-60 rounded-xl bg-[#272727] p-2 shadow-xl">
+                    <div className="flex items-center gap-2 px-2 py-2">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#3a3a42] text-[11px]">{session.displayName.slice(0, 2).toUpperCase()}</span>
+                      <span>
+                        <span className="block text-sm font-medium">{session.displayName}</span>
+                        <span className="block text-xs text-[#8e8e98]">{formatUsd(session.cashMicro)} cash</span>
+                      </span>
+                    </div>
+                    <Link href="/portfolio" role="menuitem" onClick={() => setMenuOpen(false)} className="block rounded-lg px-2 py-2 text-sm hover:bg-white/5">
+                      Portfolio
+                    </Link>
+                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDepositOpen(true); }} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5">
+                      Deposit
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="block w-full rounded-lg px-2 py-2 text-left text-sm text-[#8e8e98] hover:bg-white/5"
+                      onClick={async () => {
+                        await fetch("/api/session", { method: "DELETE" });
+                        setMenuOpen(false);
+                        router.refresh();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             ) : (
-              <button type="button" onClick={openAuth} className="rounded-full bg-[#2a2a30] px-4 py-2 text-sm">
+              <button type="button" onClick={openAuth} className="rounded-full bg-[#272727] px-4 py-1.5 text-sm">
                 Sign in
               </button>
             )}
           </div>
         </div>
-        <form className="px-4 pb-2 md:hidden" onSubmit={submitSearch}>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={onCombo ? "Search markets you can combine" : "Search markets and traders..."}
-            aria-label={onCombo ? "Search markets you can combine" : "Search markets and traders"}
-            className="w-full rounded-full border border-white/10 bg-[#1a1a1e] px-4 py-2 text-sm outline-none placeholder:text-[#8d8d98]"
-          />
-        </form>
-        <nav className="flex w-full max-w-[100vw] gap-5 overflow-x-auto px-4 text-sm">
-          {session ? (
-            <Link href="/portfolio" className={`shrink-0 border-b-2 py-3 sm:hidden ${pathname === "/portfolio" ? "border-white text-white" : "border-transparent text-[#a1a1aa]"}`}>
-              Portfolio
-            </Link>
-          ) : null}
-          <Link href="/social" className={`shrink-0 border-b-2 py-3 sm:hidden ${pathname.startsWith("/social") || pathname.startsWith("/traders") ? "border-white text-white" : "border-transparent text-[#a1a1aa]"}`}>
-            Social
-          </Link>
-          {tabs.map(([href, label]) => {
-            const active = href === "/markets" ? pathname === "/markets" : pathname === href;
-            return (
-              <Link key={href} href={href} className={`shrink-0 border-b-2 py-3 ${active ? "border-white text-white" : "border-transparent text-[#a1a1aa]"}`}>
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
+        {combo ? null : (
+          <nav aria-label="Categories" className="flex w-full max-w-[100vw] gap-5 overflow-x-auto px-4 text-sm">
+            {tabs.map(([href, label]) => {
+              const active = href === "/markets" ? pathname === "/markets" || pathname.startsWith("/markets/") : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 ${active ? "border-white text-white" : "border-transparent text-[#a1a1aa] hover:text-white"}`}
+                >
+                  {label === "Combos" ? <ComboGlyph /> : null}
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </header>
       <main>{children}</main>
       <DepositDialog open={depositOpen} onClose={() => setDepositOpen(false)} />
+      <Modal open={searchOpen} title={combo ? "Search combos" : "Search"} onClose={() => setSearchOpen(false)}>
+        <form onSubmit={submitSearch}>
+          <input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={combo ? "Search markets you can combine" : "Search markets and traders..."}
+            aria-label={combo ? "Search markets you can combine" : "Search markets and traders"}
+            className="w-full rounded-xl border border-white/10 bg-[#1a1a1e] px-4 py-3 text-sm outline-none"
+          />
+        </form>
+      </Modal>
     </div>
+  );
+}
+
+function Globe() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.8 3.8 5.8 3.8 9s-1.3 6.2-3.8 9c-2.5-2.8-3.8-5.8-3.8-9S9.5 5.8 12 3Z" />
+    </svg>
+  );
+}
+
+function ComboGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M3 8h10M8 3v10" />
+      <circle cx="8" cy="8" r="6.2" />
+    </svg>
   );
 }

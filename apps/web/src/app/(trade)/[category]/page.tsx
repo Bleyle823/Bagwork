@@ -1,7 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CryptoCard, groupLadders, HomeBoard, LadderCard } from "@/components/trade/board";
 import { Filters } from "@/components/trade/board";
-import Link from "next/link";
 import { getCandles, leaderboard, listLeagues, listQuestions } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,7 @@ export default async function CategoryPage({
   if (category === "crypto") {
     const { groups, rest } = groupLadders(questions);
     return (
-      <div className="mx-auto max-w-[1240px] px-4 py-6">
+      <div className="mx-auto max-w-[1240px] px-4 py-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-semibold">Crypto</h1>
           <Filters base="/crypto" query={query} />
@@ -60,7 +60,7 @@ export default async function CategoryPage({
             <LadderCard key={id} title={rows[0]?.meta?.groupTitle ?? id} spot={rows[0]?.meta?.groupSpot} rows={rows} />
           ))}
         </div>
-        {questions.length === 0 ? <p className="mt-10 text-center">No crypto markets match those filters.</p> : null}
+        {rest.length === 0 && groups.length === 0 ? <p className="mt-10 text-center">No crypto markets match those filters.</p> : null}
       </div>
     );
   }

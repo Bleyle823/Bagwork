@@ -4,23 +4,40 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatAsk, formatShares, formatUsd } from "@/lib/money";
 import type { QuestionView } from "@/lib/types";
+import { Crest } from "./bits";
 import { useAuth, useCombo } from "./state";
+
+function american(tenths: number) {
+  const p = Math.min(0.99, Math.max(0.01, tenths / 1000));
+  if (p >= 0.5) return `-${Math.round((p / (1 - p)) * 100)}`;
+  return `+${Math.round(((1 - p) / p) * 100)}`;
+}
 
 export function Ticket({
   question,
   signedIn,
   cashMicro,
+  initialOutcomeId,
 }: {
   question: QuestionView;
   signedIn: boolean;
   cashMicro: number;
+  initialOutcomeId?: string;
 }) {
   const router = useRouter();
   const openAuth = useAuth();
   const combo = useCombo();
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [mode, setMode] = useState<"market" | "limit">("market");
-  const [outcomeId, setOutcomeId] = useState(question.outcomes.find((outcome) => outcome.name !== "Draw")?.id ?? question.outcomes[0].id);
+  const fallbackId = question.outcomes.find((outcome) => outcome.name !== "Draw" && outcome.name !== "Field")?.id ?? question.outcomes[0].id;
+  const [trackedOutcome, setTrackedOutcome] = useState(initialOutcomeId);
+  const [overrideId, setOverrideId] = useState<string | undefined>(undefined);
+  if (trackedOutcome !== initialOutcomeId) {
+    setTrackedOutcome(initialOutcomeId);
+    setOverrideId(undefined);
+  }
+  const outcomeId = overrideId ?? initialOutcomeId ?? fallbackId;
+  const [odds, setOdds] = useState<"cents" | "us">("cents");
   const [amount, setAmount] = useState("0");
   const [limit, setLimit] = useState("50");
   const [pending, setPending] = useState(false);
@@ -28,6 +45,10 @@ export function Ticket({
   const [deposit, setDeposit] = useState(false);
 
   const outcome = question.outcomes.find((item) => item.id === outcomeId) ?? question.outcomes[0];
+  const paired = question.outcomes.length === 2;
+  function showPrice(tenths: number) {
+    return odds === "us" ? american(tenths) : formatAsk(tenths);
+  }
   const price = side === "buy" ? outcome.priceTenths : Math.max(1, outcome.priceTenths - 10);
   const dollars = Number(amount);
   const shares = Number.isFinite(dollars) && dollars > 0 ? (dollars * 1000) / price : 0;
@@ -84,12 +105,29 @@ export function Ticket({
   const cost = Number.isFinite(dollars) ? dollars : 0;
   const short = signedIn && cost > cashMicro / 1_000_000;
 
+  const choices = paired ? question.outcomes : [outcome];
+
   return (
-    <aside className="rounded-2xl border border-white/5 bg-[#16161a] p-4">
+    <aside aria-label="Trade" className="rounded-2xl bg-[#272727] p-4 lg:sticky lg:top-24">
+      <div className="mb-3 flex items-center gap-2">
+        <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs text-[#9a9aa6]">{question.title}</p>
+          <p className="truncate text-sm font-medium">{outcome.name}</p>
+        </div>
+        <div className="flex rounded-lg bg-black/40 p-0.5 text-xs" role="group" aria-label="Odds">
+          <button type="button" aria-pressed={odds === "cents"} onClick={() => setOdds("cents")} className={`rounded-md px-2 py-1 ${odds === "cents" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
+            ¢
+          </button>
+          <button type="button" aria-pressed={odds === "us"} onClick={() => setOdds("us")} className={`rounded-md px-2 py-1 ${odds === "us" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
+            US
+          </button>
+        </div>
+      </div>
       <div className="mb-3 flex items-center justify-between text-sm">
-        <div className="flex rounded-full bg-black/30 p-1">
+        <div className="flex gap-3" role="group" aria-label="Buy or sell">
           {(["buy", "sell"] as const).map((item) => (
-            <button key={item} type="button" onClick={() => setSide(item)} className={`rounded-full px-4 py-1 capitalize ${side === item ? "bg-white text-black" : "text-[#c8c8d0]"}`}>
+            <button key={item} type="button" aria-pressed={side === item} onClick={() => setSide(item)} className={`capitalize ${side === item ? "border-b-2 border-white pb-1 text-white" : "pb-1 text-[#8d8d98]"}`}>
               {item}
             </button>
           ))}
@@ -99,18 +137,22 @@ export function Ticket({
           <option value="limit">Limit</option>
         </select>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        {question.outcomes.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setOutcomeId(item.id)}
-            className={`rounded-xl px-3 py-3 text-left text-sm ${outcomeId === item.id ? "bg-white text-black" : "bg-[#2a2a30]"}`}
-          >
-            <span className="block">{item.name}</span>
-            <span className="font-medium">{formatAsk(side === "buy" ? item.priceTenths : Math.max(1, item.priceTenths - 10))}</span>
-          </button>
-        ))}
+      <div className={`grid gap-2 ${paired ? "grid-cols-2" : "grid-cols-1"}`}>
+        {choices.map((item) => {
+          const quote = side === "buy" ? item.priceTenths : Math.max(1, item.priceTenths - 10);
+          const selected = outcomeId === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setOverrideId(item.id)}
+              className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-white text-black" : "bg-[#2a2a30] text-[#d7d7de]"}`}
+            >
+              {item.name} {showPrice(quote)}
+            </button>
+          );
+        })}
       </div>
       {mode === "limit" ? (
         <label className="mt-3 block text-xs text-[#9a9aa6]">
@@ -143,7 +185,7 @@ export function Ticket({
       </div>
       <p className="text-right text-xs text-[#8d8d98]">{formatShares(Math.round(shares * 1_000_000))} shares</p>
       {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
-      <button type="button" disabled={pending} onClick={trade} className="mt-4 w-full rounded-full bg-[#ff5a1f] py-3 font-medium text-white disabled:opacity-60">
+      <button type="button" disabled={pending} onClick={trade} className="mt-4 w-full rounded-xl bg-[#f6600a] py-3 font-medium text-white disabled:opacity-60">
         {!signedIn ? "Sign in to trade" : short ? `Deposit ${formatUsd(Math.max(0, Math.round((cost - cashMicro / 1_000_000) * 1_000_000)))}` : pending ? "Sending…" : `${side === "buy" ? "Buy" : "Sell"} ${outcome.name}`}
       </button>
       {deposit ? (
@@ -160,7 +202,7 @@ export function Ticket({
       ) : null}
       <button
         type="button"
-        className="mt-3 w-full rounded-full border border-dashed border-[#7c6bff] py-3 text-sm"
+        className="mt-3 w-full py-2 text-sm text-[#c4b6ff]"
         onClick={() => {
           combo.add({
             questionId: question.id,

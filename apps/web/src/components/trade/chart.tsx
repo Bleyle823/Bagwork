@@ -52,8 +52,11 @@ export function ChanceChart({
         return (
           <g key={item.name}>
             <path d={stepPath(item.frame.dots)} fill="none" stroke={item.color} strokeWidth="2.2" />
-            <circle cx={last.x} cy={last.y} r="4.5" fill={item.color} />
-            <text x={last.x + 8} y={last.y + 4} fill={item.color} fontSize="11" fontWeight="600">
+            <text x={last.x + 8} y={last.y - 16} fill={item.color} fontSize="11" fontWeight="600">
+              {item.name}
+            </text>
+            <circle cx={last.x} cy={last.y} r="3.5" fill={item.color} />
+            <text x={last.x + 10} y={last.y + 4} fill={item.color} fontSize="12" fontWeight="700">
               {pct}%
             </text>
           </g>
