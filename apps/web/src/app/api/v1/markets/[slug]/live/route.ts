@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getBookSnapshots, getCandles, getQuestion, getVenueTape, saveCandles } from "@/lib/db";
 import type { CandlePoint } from "@/lib/types";
 import { venueOnlyBook } from "@/lib/venue-book";
-import { loadOutcomeHistory, type HistoryRange } from "@bagwork/venues";
+import { colorSeries, loadOutcomeHistory, type HistoryRange } from "@bagwork/venues";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,8 @@ type VenueMeta = {
   marketTicker?: string | null;
   tokenId?: string | null;
   seriesTicker?: string | null;
+  bids?: { price: number; qty: number }[];
+  asks?: { price: number; qty: number }[];
 };
 
 function historyRange(range: string): HistoryRange {
@@ -64,15 +66,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     }),
   );
 
-  const series = chartOutcomes.map((outcome) => ({
-    name: outcome.name,
-    color: outcome.color,
-    live: snapshots[outcome.id]?.mid ?? outcome.priceTenths,
-    points: downsamplePoints(
-      (byOutcome.get(outcome.id) ?? []).map((point) => ({ ts: point.ts, priceTenths: point.priceTenths })),
-      120,
-    ),
-  }));
+  const series = colorSeries(
+    chartOutcomes.map((outcome) => ({
+      name: outcome.name,
+      color: outcome.color,
+      live: snapshots[outcome.id]?.mid ?? outcome.priceTenths,
+      points: downsamplePoints(
+        (byOutcome.get(outcome.id) ?? []).map((point) => ({ ts: point.ts, priceTenths: point.priceTenths })),
+        120,
+      ),
+    })),
+  );
   const books = Object.fromEntries(
     question.outcomes.map((outcome) => [outcome.id, venueOnlyBook(snapshots[outcome.id], venues[outcome.id])]),
   );

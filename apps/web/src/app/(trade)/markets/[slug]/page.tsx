@@ -7,6 +7,7 @@ import { getBookSnapshots, getCandles, getQuestion, getVenueTape, watchMarket } 
 import { venueOnlyBook } from "@/lib/venue-book";
 import { readSession } from "@/lib/session";
 import { formatAmerican, formatAsk, formatPct, formatUsd } from "@/lib/money";
+import { colorSeries } from "@bagwork/venues/chart-colors";
 
 export const dynamic = "force-dynamic";
 
@@ -34,16 +35,16 @@ export default async function MarketPage({
   const listedOutcomes = question.outcomes.filter(
     (outcome) => !/^(other|field|draw|team [a-z0-9]+)$/i.test(outcome.name) && !/\b(other|another) team\b/i.test(outcome.name),
   );
-  const series = listedOutcomes
-    .slice(0, 4)
-    .map((outcome) => ({
+  const series = colorSeries(
+    listedOutcomes.slice(0, 4).map((outcome) => ({
       name: outcome.name,
       color: outcome.color,
       live: snapshots[outcome.id]?.mid ?? outcome.priceTenths,
       points: candles
         .filter((point) => point.outcomeId === outcome.id)
         .map((point) => ({ ts: point.ts, priceTenths: point.priceTenths })),
-    }));
+    })),
+  );
   const venues = (question.meta?.venues ?? {}) as Record<string, { bids?: { price: number; qty: number }[]; asks?: { price: number; qty: number }[] }>;
   const books = Object.fromEntries(
     question.outcomes.map((outcome) => [outcome.id, venueOnlyBook(snapshots[outcome.id], venues[outcome.id])]),

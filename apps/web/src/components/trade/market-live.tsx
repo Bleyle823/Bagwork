@@ -56,6 +56,7 @@ export function MarketLive({
   const [tape, setTape] = useState(fills);
   const [liveOutcomes, setLiveOutcomes] = useState(outcomes);
   const [loadingHistory, setLoadingHistory] = useState(pointCount(series) < 2);
+  const [fetchingChart, setFetchingChart] = useState(true);
   const realtime = useMemo(() => Boolean(supabaseBrowser()), []);
   const outcomeIds = useMemo(() => outcomes.map((o) => o.id), [outcomes]);
 
@@ -84,13 +85,18 @@ export function MarketLive({
   useEffect(() => {
     setChart(series);
     setLoadingHistory(pointCount(series) < 2);
+    setFetchingChart(true);
   }, [slug]);
 
   useEffect(() => {
     let cancelled = false;
+    setFetchingChart(true);
     async function tick() {
       const response = await fetch(`/api/v1/markets/${encodeURIComponent(slug)}/live?range=${range}`, { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (!cancelled) setFetchingChart(false);
+        return;
+      }
       const body = (await response.json()) as {
         series: Series[];
         books: Record<string, { bids: Level[]; asks: Level[] }>;
@@ -104,6 +110,7 @@ export function MarketLive({
         if (incomingThin && pointCount(current) >= 2) return current;
         return incoming.length ? incoming : current;
       });
+      setFetchingChart(false);
       if (!incomingThin) setLoadingHistory(false);
       if (!realtime) {
         setBookState(body.books);
@@ -111,7 +118,9 @@ export function MarketLive({
         setLiveOutcomes((current) => current.map((outcome) => ({ ...outcome, priceTenths: body.mids[outcome.id] ?? outcome.priceTenths })));
       }
     }
-    tick().catch(() => undefined);
+    tick().catch(() => {
+      if (!cancelled) setFetchingChart(false);
+    });
     if (!realtime) {
       const id = setInterval(() => tick().catch(() => undefined), 3_000);
       return () => {
@@ -127,10 +136,7 @@ export function MarketLive({
   return (
     <>
       <div className="relative mt-4 h-[300px]">
-        <ChanceChart key={`${slug}-${range}`} series={chart} height={280} />
-        {loadingHistory && pointCount(chart) < 2 ? (
-          <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-[#8d8d98]">Loading history</p>
-        ) : null}
+        <ChanceChart key={slug} series={chart} height={280} loading={fetchingChart || loadingHistory} />
       </div>
       <div className="mt-1 flex items-center justify-between text-xs text-[#8d8d98]">
         <span className="inline-flex items-center gap-2">
@@ -158,14 +164,19 @@ export function MarketLive({
 
 export function LiveChanceChart({ slug, series, compact = false }: { slug: string; series: Series[]; compact?: boolean }) {
   const [chart, setChart] = useState(series);
+  const [loading, setLoading] = useState(pointCount(series) < 2);
   useEffect(() => {
     setChart(series);
+    setLoading(pointCount(series) < 2);
   }, [series]);
   useEffect(() => {
     let cancelled = false;
     async function tick() {
       const response = await fetch(`/api/v1/markets/${encodeURIComponent(slug)}/live?range=1d`, { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (!cancelled) setLoading(false);
+        return;
+      }
       const body = (await response.json()) as { series: Series[] };
       if (cancelled || !body.series?.length) return;
       const incomingThin = pointCount(body.series) < 2;
@@ -173,13 +184,16 @@ export function LiveChanceChart({ slug, series, compact = false }: { slug: strin
         if (incomingThin && pointCount(current) >= 2) return current;
         return body.series;
       });
+      if (!incomingThin) setLoading(false);
     }
     const id = setInterval(() => tick().catch(() => undefined), 3_000);
-    tick().catch(() => undefined);
+    tick().catch(() => {
+      if (!cancelled) setLoading(false);
+    });
     return () => {
       cancelled = true;
       clearInterval(id);
     };
   }, [slug]);
-  return <ChanceChart key={slug} series={chart} height={compact ? 250 : 280} compact={compact} />;
+  return <ChanceChart key={slug} series={chart} height={compact ? 250 : 280} compact={compact} loading={loading} />;
 }

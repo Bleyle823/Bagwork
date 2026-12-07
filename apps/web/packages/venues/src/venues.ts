@@ -1,3 +1,4 @@
+import { CHART_LINE_COLORS } from "./chart-colors";
 import { safeLogo } from "./logos";
 
 export type RemoteOutcome = {
@@ -90,7 +91,7 @@ export function parlayKeys(question: RemoteQuestion): string[] {
 
 type Logo = { imageUrl: string; color: string; badge: string; name?: string };
 
-const COLORS = ["#7c6bff", "#3dd68c", "#f5c16c", "#5aa7ff", "#ff7ab6", "#c4b6ff"];
+const COLORS = CHART_LINE_COLORS;
 
 function slug(value: string) {
   return value

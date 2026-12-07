@@ -22,6 +22,7 @@
       "@/*": ["./src/*"],
       "@bagwork/engine": ["./packages/engine/src/index.ts"],
       "@bagwork/venues": ["./packages/venues/src/index.ts"],
+      "@bagwork/venues/chart-colors": ["./packages/venues/src/chart-colors.ts"],
       "@bagwork/sdk": ["./packages/sdk/src/index.ts"]
     }
   },
