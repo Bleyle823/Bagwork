@@ -1,6 +1,6 @@
 # Indexer
 
-Two planes into the same Neon database. Plan: `docs/indexer.plan.md`.
+Two planes into the same Supabase Postgres database. Plan: `docs/indexer.plan.md`.
 
 - **Venue:** Polymarket Gamma catalog, CLOB REST + WebSocket books/tape/history, Kalshi candlesticks and order books.
 - **Chain (devnet):** `getSignaturesForAddress` on the three Bagwork programs → `chain_events`. Goldsky Turbo covers **mainnet** later (`infra/goldsky/`).

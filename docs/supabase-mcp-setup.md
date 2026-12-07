@@ -1,44 +1,46 @@
 # Supabase setup (Bagwork)
 
-Bagwork uses **plain Postgres** (`DATABASE_URL` + SQL in `migrations/`). Supabase is a drop-in replacement for Neon.
+Bagwork uses **plain Postgres** (`DATABASE_URL` + SQL in `migrations/`) on **Supabase**. The Next.js app uses `pg`; the market page uses **Supabase Realtime** when `NEXT_PUBLIC_SUPABASE_*` is set.
+
+**Project (this repo):** `biblhapcohpvfxzerdmb` — API URL `https://biblhapcohpvfxzerdmb.supabase.co`
 
 ## Connection strings
 
-| Use | Supabase dashboard |
-|-----|-------------------|
-| **App** (`apps/web/.env` → `DATABASE_URL`) | Settings → Database → **Connection string** → **Transaction** pooler, port **6543** |
-| **Migrations / Goldsky JDBC** | **Direct** connection, host `db.<project-ref>.supabase.co`, port **5432** |
+| Use | Where |
+| --- | --- |
+| **App + indexer** (`DATABASE_URL`) | Dashboard → Database → **Transaction** pooler, port **6543** |
+| **Migrations script** | Direct: `db.biblhapcohpvfxzerdmb.supabase.co:5432` or pooler |
+| **Goldsky JDBC** | Direct host via `DATABASE_URL_DIRECT` or `node scripts/goldsky-postgres-secret.mjs` |
 
-The Next.js app and indexer use the **pooled** URL. Goldsky’s postgres sink needs the **direct** host (see `scripts/goldsky-postgres-secret.mjs`).
+Paste pooler and keys into **`apps/web/.env`** only (never commit).
 
-## Option A — Cursor Supabase MCP (Desktop)
+## Option A — Supabase MCP (Cursor)
 
-Open the **Bagwork** folder in Cursor (where the Supabase plugin is authenticated), then ask the agent to:
+Namespace: **Supabase** plugin (`plugin-supabase-supabase`). Requires Desktop auth.
 
-1. `list_projects` → pick `project_id`
-2. `list_migrations` → see what’s already applied
-3. For each missing migration, `apply_migration` with the SQL from:
-   - [migrations/001_init.sql](../migrations/001_init.sql)
-   - [migrations/002_rfq.sql](../migrations/002_rfq.sql)
-   - [migrations/003_indexer.sql](../migrations/003_indexer.sql)
-   - [migrations/004_maker.sql](../migrations/004_maker.sql)
+1. `list_projects` → `project_id` **`biblhapcohpvfxzerdmb`**
+2. `list_migrations` → expect `bagwork_001_init` … `bagwork_005_supabase_realtime`
+3. If missing, `apply_migration` with SQL from [`migrations/`](../migrations/) (names: `bagwork_001_init`, …, `bagwork_005_supabase_realtime`)
+4. `get_project_url` → `NEXT_PUBLIC_SUPABASE_URL`
+5. `get_publishable_keys` → `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable or legacy anon; not service_role)
+6. `get_advisors` (security) after RLS changes
+7. You → Dashboard → copy **pooled** `DATABASE_URL` into `apps/web/.env`
 
-Names: `bagwork_001_init`, `bagwork_002_rfq`, etc.
-
-4. Set `DATABASE_URL` in `apps/web/.env` to the **pooled** URI (do not commit).
-
-**Note:** T3 Code cloud agents often cannot reach Supabase MCP OAuth; Desktop Cursor with the plugin works.
+If `bagwork_004_maker` fails with a migration version collision, run its SQL via `execute_sql` (see repo `004_maker.sql`).
 
 ## Option B — Local script
 
-After `DATABASE_URL` points at Supabase (pooled or direct):
-
 ```powershell
-cd C:\Users\Omen\Desktop\bagwork
+cd C:\Users\Omen\Desktop\Bagwork-main
+# apps/web/.env: DATABASE_URL=...
 npm run db:migrate
 ```
 
-Idempotent: safe to re-run.
+Applies `001_init.sql` through `005_supabase_realtime.sql` idempotently.
+
+## Realtime
+
+Migration `005_supabase_realtime.sql` adds `book_snapshots`, `venue_trades`, and `candles` to `supabase_realtime` with **anon SELECT** policies. Without `NEXT_PUBLIC_SUPABASE_*`, [`MarketLive`](../apps/web/src/components/trade/market-live.tsx) falls back to 3s HTTP polling.
 
 ## Verify
 
@@ -48,7 +50,7 @@ npm run index
 npm run dev
 ```
 
-First HTTP request also bootstraps schema if tables were empty.
+Open a market page — book/tape should update via Realtime when env is set.
 
 ## Goldsky
 
@@ -57,4 +59,4 @@ $env:GOLDSKY_POSTGRES_SECRET="BAGWORK_POSTGRES"
 node scripts/goldsky-postgres-secret.mjs
 ```
 
-Uses `DATABASE_URL` from `.env` / `apps/web/.env` (direct host derived automatically).
+Uses `DATABASE_URL` or `DATABASE_URL_DIRECT` from `.env` / `apps/web/.env`.

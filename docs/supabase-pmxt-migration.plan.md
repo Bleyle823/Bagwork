@@ -13,7 +13,7 @@
 | Supabase MCP | In Cursor: connect **Supabase** MCP (`https://mcp.supabase.com/mcp?...`) and complete OAuth when prompted. This session could not complete MCP auth from the T3 harness. |
 | Supabase project | Create a project; copy **pooled** connection string (Transaction mode, port 6543) for `DATABASE_URL` and **direct** (`db.<ref>.supabase.co:5432`) for migrations + Goldsky JDBC. |
 | PMXT | Set `PMXT_API_KEY` from [pmxt.dev/dashboard](https://pmxt.dev/dashboard), or run pmxt core locally and set `PMXT_API_URL=http://localhost:3847`. |
-| Goldsky | After Supabase URL is in `DATABASE_URL`, run `node scripts/goldsky-postgres-secret.mjs` (renamed from neon helper). Secret name stays `GOLDSKY_POSTGRES_SECRET=BAGWORK_POSTGRES` (or keep `BAGWORK_NEON` for zero YAML churn). |
+| Goldsky | After Supabase URL is in `DATABASE_URL`, run `node scripts/goldsky-postgres-secret.mjs`. Secret `GOLDSKY_POSTGRES_SECRET=BAGWORK_POSTGRES`. Pipeline `bagwork-solana-supabase`. |
 
 ---
 
@@ -91,9 +91,9 @@ Manual: open a market page — chart range buttons, book levels, tape update wit
 - [x] `pmxtjs` + `@bagwork/venues` PMXT bridge (books, OHLCV, resolve, catalog path)
 - [x] Indexer PMXT watch (optional when `BAGWORK_PMXT_WATCH=1`)
 - [x] `.env.example` + Goldsky script alias for Supabase
-- [ ] Supabase project wired + migrations applied — see [supabase-mcp-setup.md](./supabase-mcp-setup.md) (MCP on Desktop, or `npm run db:migrate`)
+- [x] Supabase project wired + migrations applied — MCP `biblhapcohpvfxzerdmb`; see [supabase-mcp-setup.md](./supabase-mcp-setup.md)
 - [ ] Remove legacy direct-API fallback after soak test
-- [ ] Supabase Realtime (optional)
+- [x] Supabase Realtime (`005_supabase_realtime.sql`, `MarketLive` + `NEXT_PUBLIC_SUPABASE_*`)
 
 ---
 
