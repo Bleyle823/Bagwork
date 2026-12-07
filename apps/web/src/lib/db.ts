@@ -566,7 +566,7 @@ async function listQuestionsFresh(filter: BoardQuery = {}): Promise<QuestionView
         : "volume_micro DESC";
   try {
     const result = await pool.query(
-      `SELECT id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, blurb, image_url, source, external_id, meta->'exclusionKeys' AS exclusion_keys
+      `SELECT id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, blurb, image_url, source, external_id, meta
        FROM questions ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
        ORDER BY featured DESC, ${order}
        LIMIT 200`,
