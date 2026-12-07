@@ -1,0 +1,133 @@
+{
+  "skills": {
+    "auth-setup": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "7305bcde4ea36b2350b5f0dbef12ec6b2515d4f98282945e1fc80d6a25ca7561",
+      "installMode": "copy",
+      "skillPath": "skills/auth-setup/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "boost": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "3ee8a5b01a42fce4a2b103e3318edb0a8fdecc82380f71578f11c0776adb660d",
+      "installMode": "copy",
+      "skillPath": "skills/boost/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "datasets": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "be76d719660d37ac5522026066f6914147b537de1c49bad95be1f90c0fd9ea62",
+      "installMode": "copy",
+      "skillPath": "skills/datasets/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "edge": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "f4deeb4f79cf3c7d4a10ff8dacccb85e56160bcc54e3f787e9d213a89e2332ae",
+      "installMode": "copy",
+      "skillPath": "skills/edge/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "feeds": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "8f0cfc289a87cd70167a0a079b7c1ee5fc4bf1c967db8849544e3d2045f0ddb6",
+      "installMode": "copy",
+      "skillPath": "skills/feeds/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "mirror": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "9e60e3b20ac64248b25c2c1f0189a34d341fd5a02142b11859df3fdd104e1bb9",
+      "installMode": "copy",
+      "skillPath": "skills/mirror/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "mirror-doctor": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "6de073da707de39ca2cd7e8dc4f7f76969f68c583175091f9e697a973a6b9d2b",
+      "installMode": "copy",
+      "skillPath": "skills/mirror-doctor/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "secrets": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "b7895a3f4934dcfc597772af6fecfb26e36d22f396518f9bbea58207981567ee",
+      "installMode": "copy",
+      "skillPath": "skills/secrets/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "subgraph-builder": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "4889854c673b125937cf59c1faf255e7b4ff3844ca27c51221ac00976b97a22c",
+      "installMode": "copy",
+      "skillPath": "skills/subgraph-builder/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "subgraph-doctor": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "63044a498b7cc74219eb4d85d71a51a39b6ab1800da7b7dc8d4a659be7296d57",
+      "installMode": "copy",
+      "skillPath": "skills/subgraph-doctor/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "subgraph-migrate": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "7486686148e5e0e4aa804d1fe5c055e74ce1bc84fdf708348e7fbb2fe0e4c039",
+      "installMode": "copy",
+      "skillPath": "skills/subgraph-migrate/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "turbo-builder": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "0b274a7011be2fff8a0c80484d06578f32788ecd9e796022aed406a7374e8395",
+      "installMode": "copy",
+      "skillPath": "skills/turbo-builder/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "turbo-doctor": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "178b6dcb75aeca3e173cd06094e67947034cccd36d591b583123d0a9bd91ae48",
+      "installMode": "copy",
+      "skillPath": "skills/turbo-doctor/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "turbo-operations": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "c9c059cf509b0cb673adbf843c5e9dd2cf989f1591c2623f10251d22cac92b3b",
+      "installMode": "copy",
+      "skillPath": "skills/turbo-operations/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "turbo-pipelines": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "71bf95060203f913c5aa48c5ddf83184f53cdd4c4ea4dd27ac22827de7f65d4a",
+      "installMode": "copy",
+      "skillPath": "skills/turbo-pipelines/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    },
+    "turbo-transforms": {
+      "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
+      "computedHash": "7e7d2b91315752e408e2067edae83d8ae4d8dd9b91e5be00f28ccfe4688a6030",
+      "installMode": "copy",
+      "skillPath": "skills/turbo-transforms/SKILL.md",
+      "source": "goldsky-io/goldsky-agent",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

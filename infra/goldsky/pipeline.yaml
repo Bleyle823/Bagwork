@@ -1,0 +1,18 @@
+# Legacy Mirror sketch. Solana instruction datasets are Turbo-only and mainnet-only.
+# Use infra/goldsky/bagwork-solana-neon.yaml with `goldsky turbo apply`.
+# Devnet chain logs are ingested by apps/indexer into public.chain_events.
+
+name: bagwork-devnet
+resource: solana
+description: Pointer only — Goldsky Turbo indexes mainnet; the Node indexer covers devnet.
+chains:
+  - solana
+programs:
+  - name: bagwork_vault
+    address: GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv
+  - name: bagwork_markets
+    address: GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7
+  - name: bagwork_combo
+    address: 6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa
+sink: neon schema goldsky via Turbo secret BAGWORK_NEON
+note: See docs/indexer.plan.md.
