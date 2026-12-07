@@ -1,0 +1,23 @@
+[toolchain]
+anchor_version = "0.31.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+bagwork_markets = "GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7"
+bagwork_combo = "6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa"
+bagwork_vault = "GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv"
+
+[programs.devnet]
+bagwork_markets = "GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7"
+bagwork_combo = "6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa"
+bagwork_vault = "GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test --manifest-path programs/bagwork-combo/Cargo.toml --lib"
