@@ -1,0 +1,14 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "name": "Bagwork",
+  "theme": "mint",
+  "colors": { "primary": "#ff5a1f" },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Bagwork",
+        "pages": ["index", "singles", "parlays", "vault", "devnet", "sign-in", "indexer"]
+      }
+    ]
+  }
+}
