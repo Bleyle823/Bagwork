@@ -1,1 +1,21 @@
-{"private":true,"name":"bagwork-rfq","version":"0.1.0"}
+{
+  "name": "bagwork-rfq",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@bagwork/engine": "*",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "1.98.4",
+    "bs58": "^6.0.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15"
+  }
+}
