@@ -1,4 +1,4 @@
--- Bagwork book. Idempotent: safe on Neon and on a fresh Cursor Postgres.
+-- Bagwork book. Idempotent: safe on Supabase Postgres and local PGlite.
 
 CREATE TABLE IF NOT EXISTS accounts (
   id uuid PRIMARY KEY,
