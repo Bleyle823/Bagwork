@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type MouseEvent } from "react";
 import { chanceSentence, frameChart, stampsFrom, withLivePrice, type ChartInput } from "@/lib/odds";
+import { chartLineColor } from "@bagwork/venues/chart-colors";
 
 type Series = { color: string; name: string; points: ChartInput[]; live?: number };
 
@@ -22,15 +23,30 @@ function stepPath(dots: { x: number; y: number }[]) {
   return path;
 }
 
+const SKELETON_LEVELS = [
+  [620, 580, 610, 540, 570, 530, 560],
+  [380, 410, 360, 400, 370, 430, 390],
+  [240, 210, 250, 200, 230, 180, 220],
+];
+
+function defaultTicks(height: number, padY: number) {
+  return [0, 250, 500, 750, 1000].map((value) => ({
+    label: `${value / 10}%`,
+    y: padY + (1 - value / 1000) * (height - padY * 2),
+  }));
+}
+
 export function ChanceChart({
   series,
   height = 220,
   compact = false,
+  loading = false,
 }: {
   series: Series[];
   height?: number;
   labels?: string[];
   compact?: boolean;
+  loading?: boolean;
 }) {
   const width = 640;
   const padX = 12;
@@ -42,14 +58,16 @@ export function ChanceChart({
     const stamps = withLivePrice(stampsFrom(item.points), item.live ?? lastPrice(item.points));
     return { ...item, stamps, frame: frameChart(stamps, width, height, padX, padY, right, range) };
   });
-  const label = drawn.map((item) => chanceSentence(item.name, item.stamps)).join(". ");
-  const [hover, setHover] = useState<{ x: number; y: number; rows: { name: string; color: string; pct: number }[] } | null>(null);
+  const label = loading ? "Loading chance history" : drawn.map((item) => chanceSentence(item.name, item.stamps)).join(". ");
+  const [hover, setHover] = useState<{ x: number; y: number; rows: { name: string; color: string; pct: number; y: number }[] } | null>(null);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
     const id = window.setTimeout(() => setIntro(false), 900);
     return () => window.clearTimeout(id);
   }, []);
   const plotWidth = width - padX * 2 - right;
+  const ticks = drawn[0]?.frame.ticks?.length ? drawn[0].frame.ticks : defaultTicks(height, padY);
+  const skeletonCount = Math.max(2, Math.min(3, series.length || 2));
 
   function onMove(event: MouseEvent<SVGSVGElement>) {
     const svg = event.currentTarget;
@@ -80,11 +98,12 @@ export function ChanceChart({
       viewBox={`0 0 ${width} ${height}`}
       className="h-full w-full cursor-crosshair"
       role="img"
+      aria-busy={loading}
       aria-label={label || "Chance history"}
-      onMouseMove={onMove}
+      onMouseMove={loading ? undefined : onMove}
       onMouseLeave={() => setHover(null)}
     >
-      {(drawn[0]?.frame.ticks ?? []).map((tick, index) => (
+      {ticks.map((tick, index) => (
         <g key={`${tick.label}-${index}`}>
           <line x1={padX} x2={width - 36} y1={tick.y} y2={tick.y} stroke="rgba(255,255,255,0.16)" strokeDasharray="2 6" />
           <text x={width - 6} y={tick.y + 4} fill="#8d8d98" fontSize="12" textAnchor="end">
@@ -92,18 +111,30 @@ export function ChanceChart({
           </text>
         </g>
       ))}
-      {drawn.map((item) => (
-        <path
-          key={`${item.name}-line`}
-          className={intro ? "chart-draw" : undefined}
-          d={stepPath(item.frame.dots)}
-          fill="none"
-          stroke={item.color}
-          strokeWidth={hover?.rows.some((row) => row.name === item.name) ? 3.1 : 2.2}
-          opacity={!hover || hover.rows.some((row) => row.name === item.name) ? 1 : 0.35}
-        />
-      ))}
-      {placeEndLabels(drawn).map((item) => (
+      {loading
+        ? SKELETON_LEVELS.slice(0, skeletonCount).map((points, index) => (
+            <path
+              key={`skeleton-${index}`}
+              className="chart-skeleton"
+              d={stepPath(pathFor(points, width, height, padX, padY, right))}
+              fill="none"
+              stroke={chartLineColor(index)}
+              strokeWidth="2.2"
+              opacity={0.45}
+            />
+          ))
+        : drawn.map((item) => (
+            <path
+              key={`${item.name}-line`}
+              className={intro ? "chart-draw" : undefined}
+              d={stepPath(item.frame.dots)}
+              fill="none"
+              stroke={item.color}
+              strokeWidth={hover?.rows.some((row) => row.name === item.name) ? 3.1 : 2.2}
+              opacity={!hover || hover.rows.some((row) => row.name === item.name) ? 1 : 0.35}
+            />
+          ))}
+      {!loading && placeEndLabels(drawn).map((item) => (
         <g key={item.name}>
           <circle cx={item.x} cy={item.dotY} r="3.5" fill={item.color} />
           {compact ? (
@@ -127,7 +158,7 @@ export function ChanceChart({
           {tick}
         </text>
       ))}
-      {hover ? (
+      {hover && !loading ? (
         <g>
           <line x1={hover.x} x2={hover.x} y1={padY} y2={height - 16} stroke="rgba(255,255,255,0.45)" />
           {hover.rows.map((row, index) => (

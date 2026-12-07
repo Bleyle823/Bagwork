@@ -95,9 +95,21 @@ html {
   animation: chart-draw 0.9s ease forwards;
 }
 
+@keyframes chart-skeleton {
+  50% { opacity: 0.22; }
+}
+
+.chart-skeleton {
+  animation: chart-skeleton 1.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chart-draw {
     animation: none;
     stroke-dashoffset: 0;
+  }
+  .chart-skeleton {
+    animation: none;
+    opacity: 0.4;
   }
 }

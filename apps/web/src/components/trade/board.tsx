@@ -8,6 +8,7 @@ import { formatAsk, formatPct, formatUsd, formatVol } from "@/lib/money";
 import { PRIZE_ENDS_AT, PRIZE_POOL_MICRO } from "@/lib/catalog";
 import type { CandlePoint, QuestionView } from "@/lib/types";
 import { useAuth } from "./state";
+import { colorSeries } from "@bagwork/venues/chart-colors";
 
 function cardOutcomes(question: QuestionView) {
   const pinned = question.outcomes.filter((outcome) => outcome.pin);
@@ -280,16 +281,18 @@ export function HomeBoard({
   const [index, setIndex] = useState(0);
   const slide = slides[Math.min(index, Math.max(0, slides.length - 1))];
   const series = slide
-    ? slide.outcomes
-        .filter((outcome) => !/^(other|field|draw|team [a-z0-9]+)$/i.test(outcome.name) && !/\b(other|another) team\b/i.test(outcome.name))
-        .slice(0, 4)
-        .map((outcome) => {
-          const history =
-            slide.id === featured?.id
-              ? candles.filter((point) => point.outcomeId === outcome.id).map((point) => ({ ts: point.ts, priceTenths: point.priceTenths }))
-              : [];
-          return { name: outcome.name, color: outcome.color, live: outcome.priceTenths, points: history.length ? history : [outcome.priceTenths] };
-        })
+    ? colorSeries(
+        slide.outcomes
+          .filter((outcome) => !/^(other|field|draw|team [a-z0-9]+)$/i.test(outcome.name) && !/\b(other|another) team\b/i.test(outcome.name))
+          .slice(0, 4)
+          .map((outcome) => {
+            const history =
+              slide.id === featured?.id
+                ? candles.filter((point) => point.outcomeId === outcome.id).map((point) => ({ ts: point.ts, priceTenths: point.priceTenths }))
+                : [];
+            return { name: outcome.name, color: outcome.color, live: outcome.priceTenths, points: history.length ? history : [outcome.priceTenths] };
+          }),
+      )
     : [];
   const grid = open.filter((question) => question.kind !== "threshold" || question.frequency === "15m");
   const movers = todayMovers(open, slide?.id, candles);

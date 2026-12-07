@@ -51,15 +51,20 @@ export function When({
 }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const start = window.setTimeout(tick, 0);
-    const id = window.setInterval(tick, 1000);
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(id);
-    };
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
   }, []);
-  return <span>{formatWhen(iso, status, live, now ?? Date.now())}</span>;
+  if (now === null) {
+    return (
+      <span suppressHydrationWarning>
+        {iso
+          ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(iso))
+          : "Open"}
+      </span>
+    );
+  }
+  return <span>{formatWhen(iso, status, live, now)}</span>;
 }
 
 export function Countdown({ iso }: { iso: string }) {
