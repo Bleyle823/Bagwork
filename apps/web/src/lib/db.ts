@@ -608,12 +608,37 @@ export async function getCandles(outcomeIds: string[], range = "1d"): Promise<Ca
   }));
 }
 
+export async function saveCandles(points: CandlePoint[]) {
+  await ready();
+  const rows = points.slice(0, 1500);
+  if (rows.length === 0) return;
+  const client = await pool.connect();
+  try {
+    await client.query(
+      `INSERT INTO candles (outcome_id, ts, price_tenths)
+       SELECT * FROM unnest($1::text[], $2::timestamptz[], $3::int[]) AS t(outcome_id, ts, price_tenths)
+       ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
+      [rows.map((row) => row.outcomeId), rows.map((row) => new Date(row.ts)), rows.map((row) => row.priceTenths)],
+    );
+  } catch {
+    for (const point of rows) {
+      await client.query(
+        `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, $2, $3)
+         ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
+        [point.outcomeId, new Date(point.ts), point.priceTenths],
+      );
+    }
+  } finally {
+    client.release();
+  }
+}
+
 export async function getBookSnapshots(outcomeIds: string[]) {
   await ready();
   if (outcomeIds.length === 0) return {};
   try {
     const result = await pool.query(
-      `SELECT outcome_id, bids, asks, mid_tenths FROM book_snapshots WHERE outcome_id = ANY($1::text[])`,
+      `SELECT outcome_id, bids, asks, mid_tenths, token_id FROM book_snapshots WHERE outcome_id = ANY($1::text[])`,
       [outcomeIds],
     );
     return Object.fromEntries(
@@ -623,9 +648,13 @@ export async function getBookSnapshots(outcomeIds: string[]) {
           bids: (row.bids ?? []) as { price: number; qty: number }[],
           asks: (row.asks ?? []) as { price: number; qty: number }[],
           mid: row.mid_tenths as number | null,
+          tokenId: (row.token_id as string | null) ?? null,
         },
       ]),
-    ) as Record<string, { bids: { price: number; qty: number }[]; asks: { price: number; qty: number }[]; mid: number | null }>;
+    ) as Record<
+      string,
+      { bids: { price: number; qty: number }[]; asks: { price: number; qty: number }[]; mid: number | null; tokenId: string | null }
+    >;
   } catch {
     return {};
   }
