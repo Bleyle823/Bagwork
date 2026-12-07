@@ -1,0 +1,22 @@
+[package]
+name = "bagwork-chain"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+substreams = "0.8.0"
+substreams-solana = "0.16.0"
+substreams-database-change = "5.0.0"
+bs58 = "0.5"
+buffa = { version = "0.9", default-features = false, features = ["std", "fast-utf8"] }
+buffa-types = { version = "0.9", default-features = false }
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = "debuginfo"
