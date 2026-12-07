@@ -230,6 +230,31 @@ export async function loadKalshiHistory(seriesTicker: string, ticker: string, pe
   });
 }
 
+export async function loadOutcomeHistory(input: {
+  source: "polymarket" | "kalshi";
+  tokenId?: string | null;
+  marketTicker?: string | null;
+  seriesTicker?: string | null;
+  range?: HistoryRange;
+}): Promise<{ ts: string; priceTenths: number }[]> {
+  const range = input.range ?? "1d";
+  if (input.source === "polymarket") {
+    const token = input.tokenId || input.marketTicker;
+    if (!token) return [];
+    return loadHistory(token, range).catch(() => []);
+  }
+  const ticker = input.marketTicker;
+  if (!ticker) return [];
+  if (input.seriesTicker) {
+    const period: 1 | 60 | 1440 = range === "1w" ? 60 : range === "max" ? 1440 : 1;
+    const points = await loadKalshiHistory(input.seriesTicker, ticker, period).catch(() => []);
+    if (points.length) return points;
+  }
+  const { pmxtConfigured, pmxtHistory } = await import("./pmxt-bridge");
+  if (!pmxtConfigured()) return [];
+  return pmxtHistory(ticker, "kalshi", range).catch(() => []);
+}
+
 type ClobLevel = { price?: string; size?: string };
 
 export async function loadClobBook(tokenId: string) {
@@ -869,7 +894,7 @@ export async function loadVenues(options: { books?: boolean; history?: boolean }
     questions.find((question) => question.kind === "match" && question.category === "sports" && stillOpen(question.closesAt) && question.outcomes.some((outcome) => outcome.imageUrl));
   if (featured) featured.featured = true;
   if (!history) return questions;
-  const historyTargets = questions.flatMap((question) => question.outcomes.slice(0, 2)).slice(0, 16);
+  const historyTargets = questions.flatMap((question) => question.outcomes.slice(0, 4));
   for (let index = 0; index < historyTargets.length; index += 4) {
     await Promise.all(
       historyTargets.slice(index, index + 4).map(async (outcome) => {

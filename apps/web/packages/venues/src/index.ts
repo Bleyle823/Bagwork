@@ -5,6 +5,7 @@ export {
   loadHistoryBackfill,
   loadKalshiBook,
   loadKalshiHistory,
+  loadOutcomeHistory,
   resolveVenueLeg,
   parlayKeys,
   type HistoryRange,
