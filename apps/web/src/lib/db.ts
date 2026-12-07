@@ -237,6 +237,7 @@ export async function ready() {
   if (bootStore.done) {
     await ensureRfq();
     await ensureIndexer();
+    void seedCatalogIfEmpty();
     return;
   }
   const local = remotePool ? null : book();
@@ -259,7 +260,7 @@ export async function ready() {
   }
   await ensureRfq();
   await ensureIndexer();
-  await seedCatalogIfEmpty();
+  void seedCatalogIfEmpty();
 }
 
 async function ensureHouse(client: PoolClient) {
@@ -433,6 +434,7 @@ async function writeMarkets(questions: RemoteQuestion[]) {
 }
 
 export async function seedVenues() {
+  catalogSeedChecked = true;
   await ready();
   const { loadVenues } = await import("@bagwork/venues");
   const questions = await loadVenues();
@@ -445,9 +447,7 @@ async function seedCatalogIfEmpty() {
   if (catalogSeedChecked) return;
   catalogSeedChecked = true;
   try {
-    const result = await pool.query(
-      `SELECT 1 FROM questions WHERE status IN ('open', 'live') AND closes_at IS NOT NULL AND closes_at > now() LIMIT 1`,
-    );
+    const result = await pool.query(`SELECT 1 FROM questions LIMIT 1`);
     if (result.rows.length) return;
     await seedVenues();
   } catch (error) {
