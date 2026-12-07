@@ -136,7 +136,7 @@ export function MarketLive({
   return (
     <>
       <div className="relative mt-4 h-[300px]">
-        <ChanceChart key={slug} series={chart} height={280} loading={fetchingChart || loadingHistory} />
+        <ChanceChart key={`${slug}-${range}`} series={chart} height={280} loading={fetchingChart || loadingHistory} />
       </div>
       <div className="mt-1 flex items-center justify-between text-xs text-faint">
         <span className="inline-flex items-center gap-2">
@@ -168,7 +168,7 @@ export function LiveChanceChart({ slug, series, compact = false }: { slug: strin
   useEffect(() => {
     setChart(series);
     setLoading(pointCount(series) < 2);
-  }, [series]);
+  }, [slug]);
   useEffect(() => {
     let cancelled = false;
     async function tick() {
