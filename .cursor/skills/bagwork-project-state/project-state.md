@@ -8,7 +8,7 @@ A **Bagwork-branded** clone of the public Totalis trade UI and Solana parlay wor
 
 Product split (intentional, not a bug):
 
-- **Singles** — Totalis (on Hyperliquid) uses HIP-4. Bagwork does **not** use Hyperliquid. Display = **Polymarket** (Gamma catalog + CLOB). Kalshi is an optional second catalog. Cash and matching still live on the **Neon Postgres book**, not on `bagwork_markets` yet.
+- **Singles** — Totalis (on Hyperliquid) uses HIP-4. Bagwork does **not** use Hyperliquid. Display = **Polymarket** (Gamma catalog + CLOB). Kalshi is an optional second catalog. Cash and matching still live on the **Supabase Postgres book**, not on `bagwork_markets` yet.
 - **Parlays** — Totalis Solana RFQ + vault. Bagwork implements the same status machine in HTTP + `bagwork_vault`: quote request → maker quotes (15s) → commit (5s) → `lock_parlay` → settle win / lose / void.
 
 Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.totalis.trade/` (UI only), local Totalis docs under `C:\Users\Omen\Desktop\docs-main\solana\` if present. `C:\Users\Omen\Desktop\rea-main` is the REA toolkit, not a Totalis dump. Their published program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` must never receive Bagwork transactions. REA cannot open that program as an ELF from public RPC account data.
@@ -39,7 +39,7 @@ Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.t
 | `programs/bagwork-markets` | On-chain single book (deployed, not wired as live matcher) |
 | `programs/bagwork-combo` | Worst-case combo lock vs `bagwork_markets` |
 | `migrations/` and `apps/web/migrations/` | `001` init + `002_rfq.sql` + `003_indexer.sql` (`book_snapshots`, `venue_trades`, `chain_events`, `pnl_daily`, `trader_stats`, `goldsky` schema) |
-| `infra/goldsky/` | Turbo YAML `bagwork-solana-neon.yaml` + operator README. Mirror `pipeline.yaml` is a pointer only. |
+| `infra/goldsky/` | Turbo YAML `bagwork-solana-supabase.yaml` + operator README. Mirror `pipeline.yaml` is a pointer only. |
 | `docs/indexer.plan.md` | Exhaustive Totalis-vs-Bagwork index contract (charts, books, PnL, Goldsky tandem) |
 | `docs/totalis-parity.plan.md` | HL blog vs Bagwork gap table + phased work order (display → wallet → Combo → markets) |
 | `scripts/build-and-deploy-devnet.ps1` | **Working** Windows SBF build + QUIC deploy + bootstrap |
@@ -149,8 +149,8 @@ Goldsky CLI is logged in (Default Project `project_cmrd6ui3y9j4n01xlh4pf2snd`). 
 
 **Live Goldsky**
 
-- Secret `BAGWORK_NEON` (JDBC postgres, **direct** Neon host, strip `-pooler`). Create with `node scripts/goldsky-neon-secret.mjs` (spawns the Node Goldsky bin so JSON quotes survive Windows `cmd`). Never print `DATABASE_URL` or the secret JSON.
-- Pipeline **`bagwork-solana-neon`**: `resource_size: s`, no `start_block` (latest slot), filter the three **deployed** program ids, sink schema `goldsky` table `solana_instructions`. Status when last checked: **Running**. Idle until those ids exist on mainnet.
+- Secret `BAGWORK_POSTGRES` (JDBC postgres, **direct** Supabase direct host, strip `-pooler`). Create with `node scripts/goldsky-postgres-secret.mjs` (spawns the Node Goldsky bin so JSON quotes survive Windows `cmd`). Never print `DATABASE_URL` or the secret JSON.
+- Pipeline **`bagwork-solana-supabase`**: `resource_size: s`, no `start_block` (latest slot), filter the three **deployed** program ids, sink schema `goldsky` table `solana_instructions`. Status when last checked: **Running**. Idle until those ids exist on mainnet.
 - Turbo SQL column for the tx id is `signature` (not `tx_signature`) even though `goldsky dataset get` lists `tx_signature`.
 - Do not `start_block` genesis. Do not sink into `public`. Do not use a 512 MB free DB for a full Solana backfill.
 - Goldsky Feeds `/polymarket/activity|positions|balances` is one Polygon wallet, not CLOB history. Do not use it for charts.
@@ -160,14 +160,14 @@ Goldsky CLI is logged in (Default Project `project_cmrd6ui3y9j4n01xlh4pf2snd`). 
 - Polymarket: Gamma catalog; CLOB `prices-history` (`interval` + `fidelity` minutes, floor 1; `interval=max` + `fidelity=1` returns `[]`); REST `/book`; WS `wss://ws-subscriptions-clob.polymarket.com/ws/market` (`PING` every 10s).
 - Kalshi: `series/{series}/markets/{ticker}/candlesticks` (`period_interval` 1 / 60 / 1440); orderbook yes/no bids (NO bid at *p* = YES ask at *1-p*).
 - Catalog tick: `loadVenues({ books: false, history: true })` then persist. Hot books every 2s for featured + `indexer_cursors` `watch:{slug}` (bumped by the live API). History backfill is week+day merged, not last-48 1d points.
-- One `INDEX_ONCE=1` catalog stored **84** questions (~287s persist on pooled Neon). Run `npm run index` to keep WS + books + chain pollers up.
+- One `INDEX_ONCE=1` catalog stored **84** questions (~287s persist on Supabase pooler). Run `npm run index` to keep WS + books + chain pollers up.
 
 **UI**
 
 - `ChanceChart` is time-based when points include `ts`. Featured board uses `LiveChanceChart`. Market page uses `MarketLive` range chips + `OrderBook` from `book_snapshots` (fallback `questions.meta.venues`).
 - `getCandles(ids, range)` windows `1h|6h|1d|1w|all` (all capped 1500 pts/outcome).
 
-**Do not redo:** Goldsky login, turbo install, `BAGWORK_NEON` secret, Turbo apply of `bagwork-solana-neon`, `003` schema, live poll route.
+**Do not redo:** Goldsky login, turbo install, `BAGWORK_POSTGRES` secret, Turbo apply of `bagwork-solana-supabase`, `003` schema, live poll route.
 
 ## Money rules (engine)
 
@@ -182,7 +182,7 @@ Goldsky CLI is logged in (Default Project `project_cmrd6ui3y9j4n01xlh4pf2snd`). 
 ```bash
 npm install
 # copy .env.example → .env AND apps/web/.env
-# fill DATABASE_URL (Neon pooled), SOLANA_PAYER_KEY, NEXT_PUBLIC_USDC_MINT (already set on this machine)
+# fill DATABASE_URL (Supabase pooled), SOLANA_PAYER_KEY, NEXT_PUBLIC_USDC_MINT (already set on this machine)
 npm run dev
 ```
 
@@ -205,8 +205,8 @@ Follow **`docs/totalis-parity.plan.md`**. Phase 0–3 are in the app. Do not sta
 
 - **Phase 4:** `bagwork_markets` live matching — deployed only; singles are view + 1-leg RFQ. No house CLOB.
 - Cash-out is a formula bid (paper) or void-unlock (chain). Not a 30s maker-only RFQ yet.
-- Goldsky Turbo `bagwork-solana-neon` **Running** but matches nothing until programs are on **mainnet**.
-- Full Totalis-style SSE/WS for RFQ (`rfq:{id}`) is not built; live market data is HTTP poll + indexer WS. Phase 5.
+- Goldsky Turbo `bagwork-solana-supabase` **Running** but matches nothing until programs are on **mainnet**.
+- Full Totalis-style SSE/WS for RFQ (`rfq:{id}`) is not built; live market books/tape use Supabase Realtime when env is set. Phase 5.
 - Host IDL and `_gs_decode_instruction_data` on the Turbo transform (v1 stores raw `data` / `accounts`).
 - `scripts/deploy-devnet.ps1` is stale vs `build-and-deploy-devnet.ps1`.
 - `PLAN.md` still says paper-only sign-in and localnet-first; treat as historical. Prefer this file, `docs/totalis-parity.plan.md`, and `docs/indexer.plan.md`.
@@ -219,9 +219,10 @@ Follow **`docs/totalis-parity.plan.md`**. Phase 0–3 are in the app. Do not sta
 - Do not airdrop on public RPC (410) as the primary funding path; the payer was funded with test SOL by the user.
 - Do not switch `@solana/web3.js` to v2/v3; the app is pinned **1.98.4** plus `@solana/spl-token` `^0.4.15` and `bs58`.
 - Do not put platform-tools `cargo` 1.84 first on PATH without replacing it with host cargo 1.100.
-- Do not point Goldsky at the Neon **pooler** host. Do not `start_at: earliest` / genesis `start_block` on Solana Turbo.
-- Do not recreate `BAGWORK_NEON` or re-apply `bagwork-solana-neon` unless the secret is missing (`goldsky secret list`) or the pipeline is not Running (`goldsky turbo list`).
+- Do not point Goldsky at the Supabase **pooler** host (use direct `db.*`). Do not `start_at: earliest` / genesis `start_block` on Solana Turbo.
+- Do not recreate `BAGWORK_POSTGRES` or re-apply `bagwork-solana-supabase` unless the secret is missing (`goldsky secret list`) or the pipeline is not Running (`goldsky turbo list`).
 
 ## Key env (names only)
 
-`DATABASE_URL`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, `NEXT_PUBLIC_VAULT_PROGRAM`, `NEXT_PUBLIC_MARKETS_PROGRAM`, `NEXT_PUBLIC_COMBO_PROGRAM`, `NEXT_PUBLIC_USDC_MINT`, `SOLANA_RPC_URL`, `SOLANA_PAYER_KEY`, `NEXT_PUBLIC_PRIVY_APP_ID` (optional), `INDEX_INTERVAL_MS`, `INDEX_BOOK_MS`, `INDEX_CHAIN_MS`, `GOLDSKY_POSTGRES_SECRET=BAGWORK_NEON`. Values for programs and mint belong in `.env.example` and the README; the payer secret and Neon password do not.
+`DATABASE_URL`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, `NEXT_PUBLIC_VAULT_PROGRAM`, `NEXT_PUBLIC_MARKETS_PROGRAM`, `NEXT_PUBLIC_COMBO_PROGRAM`, `NEXT_PUBLIC_USDC_MINT`, `SOLANA_RPC_URL`, `SOLANA_PAYER_KEY`, `NEXT_PUBLIC_PRIVY_APP_ID` (optional), `INDEX_INTERVAL_MS`, `INDEX_BOOK_MS`, `INDEX_CHAIN_MS`, `GOLDSKY_POSTGRES_SECRET=BAGWORK_POSTGRES`. Values for programs and mint belong in `.env.example` and the README; the payer secret and database password do not.
+

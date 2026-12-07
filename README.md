@@ -13,7 +13,7 @@ cp .env.example apps/web/.env
 npm run dev
 ```
 
-The app listens on port **3847**. `next dev` loads **`apps/web/.env`**, not the repo-root `.env`. Leave `DATABASE_URL` empty and the book is stored in `apps/web/.data`. Set `DATABASE_URL` to Neon (pooled) for the shared book. The first request creates the schema and loads open markets from Polymarket and Kalshi.
+The app listens on port **3847**. `next dev` loads **`apps/web/.env`**, not the repo-root `.env`. Leave `DATABASE_URL` empty and the book is stored in `apps/web/.data`. For a shared hosted book, set `DATABASE_URL` to the Supabase **transaction pooler** and `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` for live market Realtime. Setup: [docs/supabase-mcp-setup.md](docs/supabase-mcp-setup.md). The first request creates the schema and loads open markets from Polymarket and Kalshi.
 
 ```bash
 npm test
@@ -41,7 +41,7 @@ Test USDC mint (6 decimals, mint authority = vault PDA `["faucet"]`): `7bEkF8uXG
 
 Payer (pubkey only): `8S7wsCxp2HPupeKRYLbgobK1gToVV8MDqFQ9LeJ9eY7t`. Keep `SOLANA_PAYER_KEY` in `.env` / `apps/web/.env` only; never commit it.
 
-When both payer and mint are set, `/api/vault` returns `mode: "devnet"`. Singles still match on Neon. Parlay commit/accept calls `lock_parlay` and stores the signature on `chain_ops`. Example lock: [54jVMRe…](https://explorer.solana.com/tx/54jVMReeaamMFAXRBnBzTLajB62AECmUvhUC5M1eipwS9PdgyrMWz3kVfDvVFJYTN3py9fi1yYtKRhzsyFjvEmbC?cluster=devnet).
+When both payer and mint are set, `/api/vault` returns `mode: "devnet"`. Singles still match on Supabase Postgres. Parlay commit/accept calls `lock_parlay` and stores the signature on `chain_ops`. Example lock: [54jVMRe…](https://explorer.solana.com/tx/54jVMReeaamMFAXRBnBzTLajB62AECmUvhUC5M1eipwS9PdgyrMWz3kVfDvVFJYTN3py9fi1yYtKRhzsyFjvEmbC?cluster=devnet).
 
 Rebuild or upgrade programs on Windows with `scripts/build-and-deploy-devnet.ps1` (platform-tools v1.48, host cargo 1.100, Solana rustc 1.84, xwin + lld-link). Deploy with `--use-quic`; public RPC `--use-rpc` rate-limits. Then `node --experimental-strip-types --experimental-transform-types scripts/bootstrap-devnet.mts` from `apps/web`.
 
@@ -49,11 +49,11 @@ Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQB
 
 ## Indexer and Goldsky
 
-Venue charts, order books, and tape (Polymarket CLOB + Kalshi) and **devnet** program logs are ingested by `apps/indexer` into Neon `public`. Goldsky has no Solana devnet dataset.
+Venue charts, order books, and tape (Polymarket CLOB + Kalshi) and **devnet** program logs are ingested by `apps/indexer` into Supabase `public`. Goldsky has no Solana devnet dataset.
 
-Goldsky Turbo pipeline **`bagwork-solana-neon`** is applied and Running. It filters mainnet `solana.instructions` to the three program ids above and upserts into Neon schema `goldsky` via secret `BAGWORK_NEON` (direct host, not `-pooler`). It will stay idle until those programs exist on mainnet. Recreate the secret with `node scripts/goldsky-neon-secret.mjs`. YAML: [infra/goldsky/bagwork-solana-neon.yaml](infra/goldsky/bagwork-solana-neon.yaml).
+Goldsky Turbo pipeline **`bagwork-solana-supabase`** filters mainnet `solana.instructions` to the three program ids above and upserts into schema `goldsky` via secret `BAGWORK_POSTGRES` (direct `db.<ref>.supabase.co`). It stays idle until those programs exist on mainnet. Recreate the secret with `node scripts/goldsky-postgres-secret.mjs`. YAML: [infra/goldsky/bagwork-solana-supabase.yaml](infra/goldsky/bagwork-solana-supabase.yaml).
 
-Keep venue data fresh with `npm run index`. Market pages poll `/api/v1/markets/{slug}/live` every 2s (ranges 1H–ALL).
+Keep venue data fresh with `npm run index`. Market pages use **Supabase Realtime** for books/tape when public Supabase env is set; charts still load from `/api/v1/markets/{slug}/live` by range.
 
 ## Where to click
 
@@ -70,13 +70,13 @@ Each directory can be copied into its own repository later.
 | Path | What it is |
 | --- | --- |
 | `apps/web` | Next.js trading app |
-| `apps/indexer` | Polymarket/Kalshi + CLOB WS + devnet RPC → Neon |
+| `apps/indexer` | Polymarket/Kalshi + CLOB WS + devnet RPC → Supabase |
 | `apps/rfq` | Keel maker bot (polls open RFQs, posts quotes from its vault) |
 | `apps/web/packages/engine` | Matcher, collateral, fees |
 | `apps/web/packages/venues` | Venue adapters |
 | `apps/web/packages/sdk` | Typed client |
 | `programs` | Anchor programs, including `bagwork-vault` |
-| `infra/goldsky` | Turbo pipeline `bagwork-solana-neon` (mainnet → Neon `goldsky`) |
+| `infra/goldsky` | Turbo pipeline `bagwork-solana-supabase` (mainnet → Supabase `goldsky`) |
 | `docs` | Parlay workflow and diagrams |
 
 Program ids, the test mint, and the RPC URL are in `.env.example`. The longer product write-up belongs on the Bagwork Mintlify site. These pages are the git copy. Current agent-facing state lives in `.cursor/skills/bagwork-project-state/`.

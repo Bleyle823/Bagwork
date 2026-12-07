@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChanceChart } from "./chart";
 import { OrderBook } from "./order-book";
 import { formatVol } from "@/lib/money";
 import { When } from "./bits";
 import type { ChartInput } from "@/lib/odds";
 import type { LiveView } from "@/lib/types";
+import { supabaseBrowser } from "@/lib/supabase-browser";
+import { useMarketRealtime } from "@/hooks/use-market-realtime";
 
 type Series = { color: string; name: string; points: ChartInput[]; live?: number };
 type Level = { price: number; qty: number };
@@ -49,6 +51,30 @@ export function MarketLive({
   const [bookState, setBookState] = useState(books);
   const [tape, setTape] = useState(fills);
   const [liveOutcomes, setLiveOutcomes] = useState(outcomes);
+  const realtime = useMemo(() => Boolean(supabaseBrowser()), []);
+  const outcomeIds = useMemo(() => outcomes.map((o) => o.id), [outcomes]);
+
+  const onBooks = useCallback((patch: Record<string, { bids: Level[]; asks: Level[] }>, mids: Record<string, number>) => {
+    setBookState((current) => ({ ...current, ...patch }));
+    setLiveOutcomes((current) => current.map((outcome) => ({ ...outcome, priceTenths: mids[outcome.id] ?? outcome.priceTenths })));
+  }, []);
+
+  const onTapeInsert = useCallback(
+    (row: { id: string; outcome_id: string; side: string | null; price_tenths: number; size_micro: number }) => {
+      const fill: Fill = {
+        id: row.id,
+        outcomeId: row.outcome_id,
+        takerName: "Venue",
+        side: row.side ?? "buy",
+        notionalMicro: row.size_micro,
+        priceTenths: row.price_tenths,
+      };
+      setTape((current) => [fill, ...current.filter((item) => item.id !== fill.id)].slice(0, 12));
+    },
+    [],
+  );
+
+  useMarketRealtime(realtime ? outcomeIds : [], onBooks, onTapeInsert);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,17 +89,24 @@ export function MarketLive({
       };
       if (cancelled) return;
       setChart(body.series);
-      setBookState(body.books);
-      setTape(body.tape);
-      setLiveOutcomes((current) => current.map((outcome) => ({ ...outcome, priceTenths: body.mids[outcome.id] ?? outcome.priceTenths })));
+      if (!realtime) {
+        setBookState(body.books);
+        setTape(body.tape);
+        setLiveOutcomes((current) => current.map((outcome) => ({ ...outcome, priceTenths: body.mids[outcome.id] ?? outcome.priceTenths })));
+      }
     }
     tick().catch(() => undefined);
-    const id = setInterval(() => tick().catch(() => undefined), 3_000);
+    if (!realtime) {
+      const id = setInterval(() => tick().catch(() => undefined), 3_000);
+      return () => {
+        cancelled = true;
+        clearInterval(id);
+      };
+    }
     return () => {
       cancelled = true;
-      clearInterval(id);
     };
-  }, [slug, range]);
+  }, [slug, range, realtime]);
 
   return (
     <>

@@ -1,6 +1,6 @@
 ---
 name: bagwork-project-state
-description: Current Bagwork product state, live Solana devnet program ids, Goldsky+Neon indexer, what is already built, and what not to redo. Use when picking up Bagwork, continuing work, deploying, cloning Totalis, touching the vault/parlay path, Neon, Goldsky, charts/orderbook, or Windows cargo-build-sbf.
+description: Current Bagwork product state, live Solana devnet program ids, Goldsky+Supabase indexer, what is already built, and what not to redo. Use when picking up Bagwork, continuing work, deploying, cloning Totalis, touching the vault/parlay path, Supabase, Goldsky, charts/orderbook, or Windows cargo-build-sbf.
 ---
 
 # Bagwork project state
@@ -19,11 +19,11 @@ Read [project-state.md](project-state.md) before changing architecture, regenera
 ## Already done — do not redo from scratch
 
 - Totalis-shaped trade UI (markets, ticket, combo, portfolio, social) with Bagwork branding.
-- Neon Postgres book for **singles**. Catalog sync from Polymarket + Kalshi.
+- Supabase Postgres book for **singles**. Catalog sync from Polymarket + Kalshi.
 - `bagwork_vault`, `bagwork_markets`, `bagwork_combo` **built and deployed to Solana devnet** (ids below).
 - Test USDC mint with faucet PDA authority; user/house/fee vaults opened; on-chain faucet + `lock_parlay` e2e (`chain_ops.status = confirmed`).
 - Windows SBF toolchain extracted (platform-tools v1.48). Rebuild with `scripts/build-and-deploy-devnet.ps1`, not a fresh tools download.
-- Indexer + Goldsky (2 Dec 2026): `docs/indexer.plan.md`. Neon `003_indexer.sql`. Turbo pipeline `bagwork-solana-neon` **Running** (mainnet instructions → `goldsky.solana_instructions`). Devnet chain + Polymarket/Kalshi charts/books/tape are `apps/indexer`, not Goldsky. Live market poll `GET /api/v1/markets/{slug}/live`.
+- Indexer + Goldsky (2 Dec 2026): `docs/indexer.plan.md`. Supabase migrations through `005_supabase_realtime.sql`. Turbo pipeline `bagwork-solana-supabase` (mainnet instructions → `goldsky.solana_instructions`, secret `BAGWORK_POSTGRES`). Devnet chain + Polymarket/Kalshi charts/books/tape are `apps/indexer`, not Goldsky. Live markets: Supabase Realtime + `GET /api/v1/markets/{slug}/live` for chart ranges.
 
 ## Live split
 
@@ -32,9 +32,9 @@ Read [project-state.md](project-state.md) before changing architecture, regenera
 | Singles | Display = Polymarket CLOB. Fill = 1-leg RFQ into `bagwork_vault` (`placeOrder` → `acceptCombo`). `bagwork_markets` is deployed but not the live matcher. |
 | Parlays | HTTP RFQ → quotes (15s) → commit/accept → `lock_parlay` on `bagwork_vault` when `SOLANA_PAYER_KEY` and `NEXT_PUBLIC_USDC_MINT` are both set. |
 | Chain mode | `apps/web/src/lib/chain.ts` `chainStatus()`. Paper until payer **and** mint exist. `/api/vault` returns `mode: "devnet"` when ready. |
-| Venue data (charts, books, tape) | `apps/indexer` → Neon `public` (`candles`, `book_snapshots`, `venue_trades`). Next.js reads Neon only. |
+| Venue data (charts, books, tape) | `apps/indexer` → Supabase `public` (`candles`, `book_snapshots`, `venue_trades`). Next.js reads Postgres; browser Realtime for live books/tape. |
 | Devnet program logs | `apps/indexer` Solana RPC → `public.chain_events`. Goldsky has **no solana-devnet** dataset. |
-| Mainnet program logs | Goldsky Turbo `solana.instructions` → Neon `goldsky.solana_instructions` (secret `BAGWORK_NEON`, direct host). Idle until programs exist on mainnet. |
+| Mainnet program logs | Goldsky Turbo `solana.instructions` → Supabase `goldsky.solana_instructions` (secret `BAGWORK_POSTGRES`, direct `db.<ref>.supabase.co`). Idle until programs exist on mainnet. |
 
 ## Devnet ids (do not rotate)
 
@@ -52,7 +52,7 @@ Payer pubkey (not secret): `8S7wsCxp2HPupeKRYLbgobK1gToVV8MDqFQ9LeJ9eY7t`. Clust
 - **Hackathon E2E:** `docs/hackathon-complete.plan.md`. Judge loop is live in the Combo rail (`DemoStrip`) + `GET /api/v1/health` + `npm run smoke` (payer lock + void settle). Still need Helius in a live room, Privy/Phantom sign-in, and a video. Do not start `bagwork_markets` CLOB or mainnet this week.
 - **Parity:** `docs/totalis-parity.plan.md`. Phase 0–3 in the app: venue-only books; Buy/Sell on a ticket is a 1-leg vault RFQ (does not write the Polymarket chart); Privy/injected wallet signs faucet, Combo lock, and withdraw. Phase 4 (`bagwork_markets` CLOB) is later.
 - Public RPC `--use-rpc` program writes get HTTP 429. Deploy with `--use-quic`.
-- Goldsky Turbo `bagwork-solana-neon` is Running but matches nothing until the same program ids are on **mainnet**.
+- Goldsky Turbo `bagwork-solana-supabase` is configured; idle until the same program ids are on **mainnet**.
 - Keep venue data live with `npm run index`. Catalog persist of ~84 markets is ~5 min on pooled Neon (row-at-a-time upserts).
 - Do not use Goldsky Feeds `/polymarket/*` for charts or books (wallet CTF, not CLOB history).
 - Prefer this skill, `docs/totalis-parity.plan.md`, `docs/indexer.plan.md`, and the README over `PLAN.md` when they disagree.
