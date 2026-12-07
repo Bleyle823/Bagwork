@@ -18,7 +18,7 @@ export function RowAction({
     <div className="text-right">
       <button
         type="button"
-        className="rounded-full bg-white/10 px-3 py-1.5 text-sm"
+        className="rounded-full bg-wash px-3 py-1.5 text-sm"
         onClick={async () => {
           const response = await fetch(href, {
             method: "POST",
@@ -32,7 +32,7 @@ export function RowAction({
       >
         {label}
       </button>
-      {message ? <p className="mt-1 text-xs text-[#9a9aa6]">{message}</p> : null}
+      {message ? <p className="mt-1 text-xs text-faint">{message}</p> : null}
     </div>
   );
 }

@@ -105,8 +105,8 @@ export function ChanceChart({
     >
       {ticks.map((tick, index) => (
         <g key={`${tick.label}-${index}`}>
-          <line x1={padX} x2={width - 36} y1={tick.y} y2={tick.y} stroke="rgba(255,255,255,0.16)" strokeDasharray="2 6" />
-          <text x={width - 6} y={tick.y + 4} fill="#8d8d98" fontSize="12" textAnchor="end">
+          <line x1={padX} x2={width - 36} y1={tick.y} y2={tick.y} stroke="var(--grid)" strokeDasharray="2 6" />
+          <text x={width - 6} y={tick.y + 4} fill="var(--faint)" fontSize="12" textAnchor="end">
             {tick.label}
           </text>
         </g>
@@ -154,16 +154,16 @@ export function ChanceChart({
         </g>
       ))}
       {axisTimes(drawn[0]?.stamps ?? []).map((tick, index, all) => (
-        <text key={tick} x={padX + (index * (width - padX * 2 - 48)) / Math.max(1, all.length - 1)} y={height - 2} fill="#8d8d98" fontSize="11">
+        <text key={tick} x={padX + (index * (width - padX * 2 - 48)) / Math.max(1, all.length - 1)} y={height - 2} fill="var(--faint)" fontSize="11">
           {tick}
         </text>
       ))}
       {hover && !loading ? (
         <g>
-          <line x1={hover.x} x2={hover.x} y1={padY} y2={height - 16} stroke="rgba(255,255,255,0.45)" />
+          <line x1={hover.x} x2={hover.x} y1={padY} y2={height - 16} stroke="var(--ink)" strokeOpacity="0.25" />
           {hover.rows.map((row, index) => (
             <g key={row.name}>
-              <circle cx={hover.x} cy={row.y} r="4.5" fill={row.color} stroke="#1a1a1a" strokeWidth="1.5" />
+              <circle cx={hover.x} cy={row.y} r="4.5" fill={row.color} stroke="var(--card)" strokeWidth="1.5" />
               <text x={hover.x + 8} y={18 + index * 16} fill={row.color} fontSize="12" fontWeight="700">
                 {row.name}: {row.pct}%
               </text>
@@ -278,19 +278,19 @@ export function PositionChart({
             x2={width - 44}
             y1={padY + (1 - grid) * (height - padY * 2 - 16)}
             y2={padY + (1 - grid) * (height - padY * 2 - 16)}
-            stroke="rgba(255,255,255,0.16)"
+            stroke="var(--grid)"
             strokeDasharray="2 6"
           />
-          <text x={width - 4} y={padY + (1 - grid) * (height - padY * 2 - 16) + 4} fill="#8d8d98" fontSize="11" textAnchor="end">
+          <text x={width - 4} y={padY + (1 - grid) * (height - padY * 2 - 16) + 4} fill="var(--faint)" fontSize="11" textAnchor="end">
             {Math.round(grid * 100)}
           </text>
         </g>
       ))}
       <path d={stepPath(dots)} fill="none" stroke={color} strokeWidth="2.2" />
-      <circle cx={marker.x} cy={marker.y} r="8" fill="#141418" stroke={color} />
+      <circle cx={marker.x} cy={marker.y} r="8" fill="var(--card)" stroke={color} />
       <text x={marker.x} y={marker.y + 3} fill={color} fontSize="9" textAnchor="middle">1</text>
       {labels.map((label, index, all) => (
-        <text key={label} x={padX + (index * (width - 80)) / Math.max(1, all.length - 1)} y={height - 2} fill="#8d8d98" fontSize="11">
+        <text key={label} x={padX + (index * (width - 80)) / Math.max(1, all.length - 1)} y={height - 2} fill="var(--faint)" fontSize="11">
           {label}
         </text>
       ))}

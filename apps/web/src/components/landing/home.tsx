@@ -16,14 +16,14 @@ export async function Landing() {
             <br />
             next.
           </h1>
-          <p className="mt-6 max-w-md text-lg text-[#b7b7c2]">
+          <p className="mt-6 max-w-md text-lg text-muted">
             Live odds from Polymarket and Kalshi. Trade a single outcome, or combine markets into one combo. Devnet test USDC.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <Link href="/markets" className="rounded-full bg-[#7c6bff] px-5 py-3 font-medium text-white shadow-[0_0_36px_rgba(124,107,255,0.35)]">
               Start trading
             </Link>
-            <span className="text-sm text-[#9a9aa6]">Settled on Solana</span>
+            <span className="text-sm text-faint">Settled on Solana</span>
           </div>
         </div>
         <HeroArt cards={cards.slice(0, 4)} />
@@ -34,7 +34,7 @@ export async function Landing() {
           <h2 className="text-5xl font-semibold leading-[0.95] tracking-[-0.04em] sm:text-6xl">
             Solana&apos;s prediction markets, for everyone.
           </h2>
-          <p className="mt-6 max-w-md text-lg text-[#b7b7c2]">Sports, crypto, and the economy in one platform.</p>
+          <p className="mt-6 max-w-md text-lg text-muted">Sports, crypto, and the economy in one platform.</p>
         </div>
         <TileField cards={cards} />
       </section>
@@ -42,12 +42,12 @@ export async function Landing() {
       <section className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 py-16 lg:grid-cols-[0.8fr_1.2fr]">
         <div>
           <h2 className="text-5xl font-semibold tracking-tight sm:text-6xl">Combine your calls.</h2>
-          <p className="mt-4 max-w-sm text-[#b7b7c2]">A Combo joins two to five outcomes into one position with one payout.</p>
+          <p className="mt-4 max-w-sm text-muted">A Combo joins two to five outcomes into one position with one payout.</p>
           <ol className="mt-8 space-y-3 text-lg">
             <li>Pick</li>
             <li>Request</li>
             <li className="font-semibold">Compete</li>
-            <li className="text-[#b7b7c2]">Makers answer with payouts. You take the best.</li>
+            <li className="text-muted">Makers answer with payouts. You take the best.</li>
             <li>Lock</li>
             <li>Settle</li>
           </ol>
@@ -55,13 +55,13 @@ export async function Landing() {
         <div className="iso-stage relative max-sm:overflow-hidden h-[420px]">
           <div className="absolute right-6 top-0 flex gap-4">
             {["9.10×", "9.42×", "8.85×"].map((quote) => (
-              <div key={quote} className="rounded-2xl border border-[#7c6bff]/50 bg-[#14141a] px-4 py-3 text-center">
+              <div key={quote} className="rounded-2xl border border-[#7c6bff]/50 bg-card px-4 py-3 text-center">
                 <div className="text-xs text-[#b7a6ff]">{quote}</div>
-                <div className="mt-2 text-sm text-[#d7d7de]">Maker</div>
+                <div className="mt-2 text-sm text-muted">Maker</div>
               </div>
             ))}
           </div>
-          <p className="absolute right-8 top-28 text-xs text-[#8d8d98]">Up to five legs</p>
+          <p className="absolute right-8 top-28 text-xs text-faint">Up to five legs</p>
           <HeroArt cards={cards.slice(0, 4)} />
         </div>
       </section>
@@ -74,7 +74,7 @@ export async function Landing() {
         <div className="hidden lg:block" />
         <div>
           <h2 className="text-5xl font-semibold leading-[0.95] tracking-tight sm:text-6xl">Built on Solana, end to end.</h2>
-          <p className="mt-6 text-lg text-[#b7b7c2]">
+          <p className="mt-6 text-lg text-muted">
             Solana runs the markets. Bagwork adds Combos, one balance, and an app made for trading them.
           </p>
         </div>
@@ -82,7 +82,7 @@ export async function Landing() {
 
       <section className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 py-20 lg:grid-cols-2">
         <div>
-          <p className="text-[#b7b7c2]">Same $180 backs</p>
+          <p className="text-muted">Same $180 backs</p>
           <h2 className="text-5xl font-semibold tracking-tight">2 Combos</h2>
           <div className="iso-stage relative max-sm:overflow-hidden mt-6 h-[300px]">
             <div className="iso-plane absolute left-0 top-8">
@@ -101,7 +101,7 @@ export async function Landing() {
                 <p className="pt-2 text-sm">BTC below $80</p>
               </div>
             </div>
-            <p className="absolute left-36 top-4 text-sm text-[#9a9aa6]">Can&apos;t both win</p>
+            <p className="absolute left-36 top-4 text-sm text-faint">Can&apos;t both win</p>
           </div>
         </div>
         <div>
@@ -110,10 +110,10 @@ export async function Landing() {
             <br />
             Less locked.
           </h2>
-          <p className="mt-6 text-lg text-[#b7b7c2]">
+          <p className="mt-6 text-lg text-muted">
             Two Combos that can&apos;t both win shouldn&apos;t each lock their full payout. Count what a maker&apos;s whole book can lose at once, and the same money backs more Combos, so makers can quote more and pay better.
           </p>
-          <p className="mt-4 text-[#b7b7c2]">
+          <p className="mt-4 text-muted">
             Finding that worst case across thousands of Combos is a hard math problem. The vault program does it exactly for books of up to twelve positions.
           </p>
           <CollateralDemo />
@@ -122,14 +122,14 @@ export async function Landing() {
 
       <section className="mx-auto grid max-w-[1200px] items-center gap-10 px-6 py-20 lg:grid-cols-2">
         <div className="iso-stage relative max-sm:overflow-hidden h-[360px]">
-          <div className="absolute left-0 top-6 rounded-2xl border border-white/10 bg-[#16161a] px-6 py-8">Bagwork</div>
-          <div className="absolute left-1/2 top-0 -translate-x-1/2 rounded-2xl border border-dashed border-white/20 px-6 py-8 text-[#b7b7c2]">Your app</div>
-          <div className="absolute right-0 top-6 rounded-2xl border border-white/10 bg-[#16161a] px-6 py-8">Wallet</div>
-          <div className="absolute bottom-0 left-1/2 h-40 w-40 -translate-x-1/2 rounded-3xl border border-white/10 bg-[#121216]" />
+          <div className="absolute left-0 top-6 rounded-2xl border border-line bg-card px-6 py-8">Bagwork</div>
+          <div className="absolute left-1/2 top-0 -translate-x-1/2 rounded-2xl border border-dashed border-white/20 px-6 py-8 text-muted">Your app</div>
+          <div className="absolute right-0 top-6 rounded-2xl border border-line bg-card px-6 py-8">Wallet</div>
+          <div className="absolute bottom-0 left-1/2 h-40 w-40 -translate-x-1/2 rounded-3xl border border-line bg-surface" />
         </div>
         <div>
           <h2 className="text-5xl font-semibold leading-[0.95] tracking-tight sm:text-6xl">Combos for every app on Solana.</h2>
-          <p className="mt-6 text-lg text-[#b7b7c2]">
+          <p className="mt-6 text-lg text-muted">
             Bagwork Combos is a program on Solana. Any app can offer Combos to its own users, quoted by the same makers and settled by the same vault.
           </p>
           <Link href="/build" className="mt-8 inline-flex rounded-full border border-white/15 px-5 py-3">
@@ -144,7 +144,7 @@ export async function Landing() {
 function Device({ title, subtitle, copy, bars = false }: { title: string; subtitle: string; copy: string; bars?: boolean }) {
   return (
     <div className="flex gap-4">
-      <div className="flex h-28 w-28 items-center justify-center rounded-2xl border border-white/10 bg-[#121216]">
+      <div className="flex h-28 w-28 items-center justify-center rounded-2xl border border-line bg-surface">
         {bars ? (
           <div className="flex gap-1">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -157,8 +157,8 @@ function Device({ title, subtitle, copy, bars = false }: { title: string; subtit
       </div>
       <div>
         <p className="text-[#7ee0c6]">{title}</p>
-        <p className="text-sm text-[#8d8d98]">{subtitle}</p>
-        <p className="mt-2 max-w-xs text-sm text-[#c8c8d0]">{copy}</p>
+        <p className="text-sm text-faint">{subtitle}</p>
+        <p className="mt-2 max-w-xs text-sm text-muted">{copy}</p>
       </div>
     </div>
   );

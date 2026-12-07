@@ -33,31 +33,31 @@ export function OrderBook({
 
   return (
     <section className="mt-6" aria-label="Game lines">
-      <h2 className="text-sm text-[#9a9aa6]">Game lines</h2>
+      <h2 className="text-sm text-faint">Game lines</h2>
       <div className="mt-2 space-y-2">
         {outcomes.map((item) => {
           const open = item.id === outcome.id;
           return (
-            <div key={item.id} className="overflow-hidden rounded-2xl border border-white/5 bg-[#141418]">
+            <div key={item.id} className="overflow-hidden rounded-2xl border border-line bg-card">
               <button type="button" onClick={() => setOutcomeId(item.id)} className="flex w-full items-center gap-3 px-3 py-3 text-left" aria-expanded={open}>
                 <Crest badge={item.badge} color={item.color} image={item.imageUrl} />
                 <span className="flex-1 text-sm font-medium">{item.name}</span>
                 <span className="text-sm">{Math.round(item.priceTenths / 10)}%</span>
-                <span className="rounded-full bg-white/10 px-3 py-1 text-sm">{formatAsk(item.priceTenths)}</span>
+                <span className="rounded-full bg-wash px-3 py-1 text-sm">{formatAsk(item.priceTenths)}</span>
               </button>
               {open ? (
-                <div className="border-t border-white/5 px-3 pb-3">
+                <div className="border-t border-line px-3 pb-3">
                   <div className="flex items-center justify-between py-2 text-sm">
                     {(["Book", "Trades", "Graph"] as const).map((itemTab) => (
-                      <button key={itemTab} type="button" onClick={() => setTab(itemTab)} className={tab === itemTab ? "border-b border-white text-white" : "text-[#8d8d98]"}>
+                      <button key={itemTab} type="button" onClick={() => setTab(itemTab)} className={tab === itemTab ? "border-b border-ink text-ink" : "text-faint"}>
                         {itemTab === "Book" ? "Order book" : itemTab}
                       </button>
                     ))}
-                    <span className="text-xs text-[#8d8d98]">Auto</span>
+                    <span className="text-xs text-faint">Auto</span>
                   </div>
                   {tab === "Trades" ? (
                     <ul className="text-sm">
-                      {tape.length === 0 ? <li className="py-3 text-[#8d8d98]">No prints yet.</li> : null}
+                      {tape.length === 0 ? <li className="py-3 text-faint">No prints yet.</li> : null}
                       {tape.map((fill) => (
                         <li key={fill.id} className="flex justify-between py-1.5">
                           <span>{fill.takerName} {fill.side}</span>
@@ -69,7 +69,7 @@ export function OrderBook({
                   {tab === "Graph" ? <Depth asks={askRows} bids={bids} /> : null}
                   {tab === "Book" ? (
                     <div role="table" aria-label="Order book">
-                      <div className="grid grid-cols-[1fr_72px_72px] px-1 pb-1 text-[11px] tracking-wide text-[#8d8d98]">
+                      <div className="grid grid-cols-[1fr_72px_72px] px-1 pb-1 text-[11px] tracking-wide text-faint">
                         <span>PRICE</span>
                         <span className="text-right">SHARES</span>
                         <span className="text-right">TOTAL</span>
@@ -77,7 +77,7 @@ export function OrderBook({
                       {askRows.map((row) => (
                         <BookRow key={`a-${row.price}`} row={row} tone="ask" />
                       ))}
-                      <div className="flex items-center justify-between px-1 py-2 text-xs text-[#c8c8d0]">
+                      <div className="flex items-center justify-between px-1 py-2 text-xs text-muted">
                         <span>Last {formatAsk(outcome.priceTenths)}</span>
                         <span>Spread {(spread / 10).toFixed(1)}c</span>
                       </div>
@@ -104,7 +104,7 @@ function BookRow({ row, tone }: { row: { price: number; qty: number; total: numb
       <span className="absolute inset-y-0 right-0" style={{ width: `${Math.round(row.depth * 100)}%`, background: color }} />
       <span className={`relative ${text}`}>{formatAsk(row.price)}</span>
       <span className="relative text-right">{formatShares(row.qty)}</span>
-      <span className="relative text-right text-[#c8c8d0]">{formatUsd(row.total, 0)}</span>
+      <span className="relative text-right text-muted">{formatUsd(row.total, 0)}</span>
     </div>
   );
 }

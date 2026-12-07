@@ -216,18 +216,18 @@ export function Ticket({
   const action = side === "buy" ? "Buy" : "Sell";
 
   return (
-    <aside aria-label="Trade" className="rounded-2xl bg-[#272727] p-4 lg:sticky lg:top-24">
+    <aside aria-label="Trade" className="rounded-2xl bg-card p-4 lg:sticky lg:top-24">
       <div className="mb-3 flex items-center gap-2">
         <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs text-[#9a9aa6]">{question.title}</p>
+          <p className="truncate text-xs text-faint">{question.title}</p>
           <p className="truncate text-sm font-medium">{outcome.name}</p>
         </div>
-        <div className="flex rounded-lg bg-black/40 p-0.5 text-xs" role="group" aria-label="Odds">
-          <button type="button" aria-pressed={odds === "cents"} onClick={() => setOdds("cents")} className={`rounded-md px-2 py-1 ${odds === "cents" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
+        <div className="flex rounded-lg bg-wash p-0.5 text-xs" role="group" aria-label="Odds">
+          <button type="button" aria-pressed={odds === "cents"} onClick={() => setOdds("cents")} className={`rounded-md px-2 py-1 ${odds === "cents" ? "bg-card" : "text-faint"}`}>
             ¢
           </button>
-          <button type="button" aria-pressed={odds === "us"} onClick={() => setOdds("us")} className={`rounded-md px-2 py-1 ${odds === "us" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
+          <button type="button" aria-pressed={odds === "us"} onClick={() => setOdds("us")} className={`rounded-md px-2 py-1 ${odds === "us" ? "bg-card" : "text-faint"}`}>
             US
           </button>
         </div>
@@ -235,7 +235,7 @@ export function Ticket({
       <div className="mb-3 flex items-center justify-between text-sm">
         <div className="flex gap-3" role="group" aria-label="Buy or sell">
           {(["buy", "sell"] as const).map((item) => (
-            <button key={item} type="button" aria-pressed={side === item} onClick={() => setSide(item)} className={`capitalize ${side === item ? "border-b-2 border-white pb-1 text-white" : "pb-1 text-[#8d8d98]"}`}>
+            <button key={item} type="button" aria-pressed={side === item} onClick={() => setSide(item)} className={`capitalize ${side === item ? "border-b-2 border-ink pb-1 text-ink" : "pb-1 text-faint"}`}>
               {item}
             </button>
           ))}
@@ -257,7 +257,7 @@ export function Ticket({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setPole(item)}
-                  className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-white text-black" : "bg-[#2a2a30] text-[#d7d7de]"}`}
+                  className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-ink text-bg" : "bg-surface text-muted"}`}
                 >
                   {item === "yes" ? "Yes" : "No"} {showPrice(quotePx)}
                 </button>
@@ -272,7 +272,7 @@ export function Ticket({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setOverrideId(item.id)}
-                  className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-white text-black" : "bg-[#2a2a30] text-[#d7d7de]"}`}
+                  className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-ink text-bg" : "bg-surface text-muted"}`}
                 >
                   {item.name} {showPrice(quotePx)}
                 </button>
@@ -280,43 +280,43 @@ export function Ticket({
             })}
       </div>
       {mode === "limit" ? (
-        <label className="mt-3 block text-xs text-[#9a9aa6]">
+        <label className="mt-3 block text-xs text-faint">
           Limit price, cents
-          <input value={limit} onChange={(event) => setLimit(event.target.value)} inputMode="decimal" className="mt-1 w-full rounded-xl bg-black/30 px-3 py-2 text-base text-white" />
+          <input value={limit} onChange={(event) => setLimit(event.target.value)} inputMode="decimal" className="mt-1 w-full rounded-xl bg-surface px-3 py-2 text-base text-ink" />
           <span className="mt-1 block">Limit is not live. The Bagwork CLOB is not matching yet. Use market.</span>
         </label>
       ) : null}
       <div className="mt-4 flex items-end justify-between">
-        <span className="text-sm text-[#9a9aa6]">Amount</span>
+        <span className="text-sm text-faint">Amount</span>
         <input aria-label="Amount in dollars" value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className="w-28 bg-transparent text-right text-3xl outline-none" />
       </div>
-      <p className="text-right text-xs text-[#8d8d98]">Cash {formatUsd(cashMicro)}</p>
+      <p className="text-right text-xs text-faint">Cash {formatUsd(cashMicro)}</p>
       <div className="mt-3 flex gap-2">
         {[5, 25, 100].map((step) => (
-          <button key={step} type="button" onClick={() => setAmount(String((Number(amount) || 0) + step))} className="flex-1 rounded-full bg-[#2a2a30] py-1.5 text-sm">
+          <button key={step} type="button" onClick={() => setAmount(String((Number(amount) || 0) + step))} className="flex-1 rounded-full bg-surface py-1.5 text-sm">
             +${step}
           </button>
         ))}
         <button
           type="button"
           onClick={() => setAmount((cashMicro / 1_000_000).toFixed(2))}
-          className="flex-1 rounded-full bg-[#2a2a30] py-1.5 text-sm"
+          className="flex-1 rounded-full bg-surface py-1.5 text-sm"
         >
           Max
         </button>
       </div>
       <div className="mt-4 flex items-end justify-between">
-        <span className="text-sm text-[#9a9aa6]">To win</span>
+        <span className="text-sm text-faint">To win</span>
         <span className="text-3xl font-semibold text-[#3dd68c]">{quote ? formatUsd(quote.payoutMicro) : "—"}</span>
       </div>
-      <p className="text-right text-xs text-[#8d8d98]">
+      <p className="text-right text-xs text-faint">
         {quote ? `${quote.maker} · ${quote.multiplier.toFixed(2)}x · 1% fee ${formatUsd(quote.feeMicro)}` : `${showPrice(price)} on Polymarket`}
       </p>
-      <p className="mt-3 text-xs text-[#9a9aa6]">
+      <p className="mt-3 text-xs text-faint">
         The number on screen is the {venueLabel(question.source)} book. Bagwork fills a 1-leg quote into your vault. It does not send the order to {venueLabel(question.source)} and it does not move this chart.
         {side === "sell" ? " Sell takes the other side (a No quote if you sell Yes)." : ""}
       </p>
-      {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
+      {message ? <p className="mt-3 text-sm text-muted">{message}</p> : null}
       {lockSig && explorerTx(lockSig) ? (
         <a href={explorerTx(lockSig)!} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-[#c4b6ff]">
           View on Solana explorer
@@ -334,15 +334,15 @@ export function Ticket({
             : "Connect in Reown…"
           : `${action} ${label}${quote ? ` ${formatUsd(Math.round(dollars * 1_000_000))}` : ""}`}
       </button>
-      <button type="button" onClick={addLeg} className="mt-2 w-full rounded-xl bg-[#2a2a30] py-3 text-sm text-white">
+      <button type="button" onClick={addLeg} className="mt-2 w-full rounded-xl bg-surface py-3 text-sm text-ink">
         Add {label} to Combo
       </button>
       {deposit ? (
-        <div className="mt-3 rounded-xl bg-black/30 p-3 text-sm">
+        <div className="mt-3 rounded-xl bg-surface p-3 text-sm">
           <p>Add test USDC. This does not take a card or a mainnet transfer.</p>
           <div className="mt-2 flex gap-2">
             {[25, 100, 1000].map((value) => (
-              <button key={value} type="button" onClick={() => addCash(value)} className="rounded-full bg-white/10 px-3 py-1">
+              <button key={value} type="button" onClick={() => addCash(value)} className="rounded-full bg-wash px-3 py-1">
                 ${value}
               </button>
             ))}

@@ -189,7 +189,7 @@ export function AppKitLoginBridge() {
   }, [connectingWallet, isConnected, modalOpen, wallet]);
 
   const button = (
-    <button type="button" className="relative z-40 rounded-full bg-[#272727] px-4 py-1.5 text-sm" onClick={() => void openWallet()}>
+    <button type="button" className="relative z-40 rounded-full bg-card px-4 py-1.5 text-sm" onClick={() => void openWallet()}>
       Sign in
     </button>
   );
@@ -198,7 +198,7 @@ export function AppKitLoginBridge() {
     <>
       {slot ? createPortal(button, slot) : null}
       {hint && !error ? (
-        <p className="fixed bottom-4 left-1/2 z-[1000000] max-w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl bg-[#1b1630] px-4 py-2 text-center text-sm text-[#c4b6ff]">
+        <p className="fixed bottom-4 left-1/2 z-[1000000] max-w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl bg-card px-4 py-2 text-center text-sm text-[#c4b6ff]">
           {hint}
         </p>
       ) : null}

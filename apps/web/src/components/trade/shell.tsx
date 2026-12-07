@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/mark";
+import { ThemeToggle } from "@/components/theme";
 import { Modal } from "@/components/ui";
 import { explorerAccount } from "@/lib/explorer";
 import { formatUsd } from "@/lib/money";
@@ -77,47 +78,48 @@ export function Shell({ session, children }: { session: SessionView | null; chil
   }
 
   return (
-    <div className="min-h-screen bg-[#1a1a1a] text-[#f4f4f5]">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#1a1a1a]">
+    <div className="min-h-screen bg-bg text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg">
         <div className="flex h-14 items-center gap-4 px-4">
           <Link href="/markets" aria-label="Bagwork markets" className="shrink-0">
             <Wordmark className="text-[13px]" />
           </Link>
-          <nav aria-label="Primary" className="flex items-center gap-4 text-sm text-[#c8c8d0]">
-            <Link href="/markets" className={pathname.startsWith("/markets") || pathname === "/" ? "text-white" : "hover:text-white"}>
+          <nav aria-label="Primary" className="flex items-center gap-4 text-sm text-muted">
+            <Link href="/markets" className={pathname.startsWith("/markets") || pathname === "/" ? "text-ink font-medium" : "hover:text-ink"}>
               Markets
             </Link>
-            <Link href="/portfolio" className={pathname.startsWith("/portfolio") ? "text-white" : "hover:text-white"}>
+            <Link href="/portfolio" className={pathname.startsWith("/portfolio") ? "text-ink font-medium" : "hover:text-ink"}>
               Portfolio
             </Link>
-            <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-white" : "hover:text-white"}>
+            <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-ink font-medium" : "hover:text-ink"}>
               Social
             </Link>
             {combo ? (
-              <Link href="/markets" aria-label="Leave Combo" className="inline-flex items-center gap-1.5 rounded-full bg-[#2a2448] px-3 py-1 text-sm text-white">
+              <Link href="/markets" aria-label="Leave Combo" className="inline-flex items-center gap-1.5 rounded-full bg-purple/15 px-3 py-1 text-sm text-ink">
                 <ComboGlyph />
                 Combo
-                <span aria-hidden className="text-[#b7b3d6]">×</span>
+                <span aria-hidden className="text-faint">×</span>
               </Link>
             ) : null}
           </nav>
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="mx-auto flex h-9 min-w-0 max-w-md flex-1 items-center justify-between rounded-full bg-[#272727] px-4 text-sm text-[#8e8e98]"
+            className="mx-auto flex h-9 min-w-0 max-w-md flex-1 items-center justify-between rounded-full bg-card px-4 text-sm text-faint"
           >
             <span className="truncate">{combo ? "Search markets you can combine" : "Search markets and traders..."}</span>
-            <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-[#a1a1aa]">⌘K</kbd>
+            <kbd className="rounded border border-line px-1.5 py-0.5 text-[10px] text-faint">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
             <ChainPill />
+            <ThemeToggle />
             <div className="relative">
-              <button type="button" aria-label="Language" onClick={() => setLangOpen((open) => !open)} className="grid h-9 w-9 place-items-center rounded-full text-[#c8c8d0] hover:bg-white/5">
+              <button type="button" aria-label="Language" onClick={() => setLangOpen((open) => !open)} className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-wash">
                 <Globe />
               </button>
               {langOpen ? (
-                <div className="absolute right-0 top-11 z-40 w-36 rounded-xl border border-white/10 bg-[#1c1c20] p-1 text-sm shadow-xl">
-                  <p className="rounded-lg bg-white/10 px-3 py-2">English</p>
+                <div className="absolute right-0 top-11 z-40 w-36 rounded-xl border border-line bg-card p-1 text-sm shadow-xl">
+                  <p className="rounded-lg bg-wash px-3 py-2">English</p>
                 </div>
               ) : null}
             </div>
@@ -130,20 +132,20 @@ export function Shell({ session, children }: { session: SessionView | null; chil
             </button>
             {session ? (
               <div className="relative">
-                <button type="button" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)} className="rounded-full bg-[#272727] px-3 py-1.5 text-sm">
+                <button type="button" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)} className="rounded-full bg-card px-3 py-1.5 text-sm">
                   Test USDC {formatUsd(cashMicro)} · {session.displayName}
                 </button>
                 {menuOpen ? (
-                  <div role="menu" className="absolute right-0 top-11 z-40 w-80 rounded-xl bg-[#272727] p-2 shadow-xl">
+                  <div role="menu" className="absolute right-0 top-11 z-40 w-80 rounded-xl bg-card p-2 shadow-xl">
                     <div className="flex items-center gap-2 px-2 py-2">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#3a3a42] text-[11px]">{session.displayName.slice(0, 2).toUpperCase()}</span>
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface text-[11px]">{session.displayName.slice(0, 2).toUpperCase()}</span>
                       <span>
                         <span className="block text-sm font-medium">{session.displayName}</span>
-                        <span className="block text-xs text-[#8e8e98]">Test USDC {formatUsd(cashMicro)}</span>
+                        <span className="block text-xs text-faint">Test USDC {formatUsd(cashMicro)}</span>
                       </span>
                     </div>
-                    <div className="mx-2 mb-2 rounded-lg bg-black/25 px-2 py-2">
-                      <a href={explorerAccount(session.address)} target="_blank" rel="noreferrer" className="block break-all font-mono text-[11px] leading-4 text-[#d7d7de] hover:text-white">
+                    <div className="mx-2 mb-2 rounded-lg bg-surface px-2 py-2">
+                      <a href={explorerAccount(session.address)} target="_blank" rel="noreferrer" className="block break-all font-mono text-[11px] leading-4 text-muted hover:text-ink">
                         {session.address}
                       </a>
                       <button
@@ -159,16 +161,16 @@ export function Shell({ session, children }: { session: SessionView | null; chil
                         {copied ? "Copied" : "Copy address"}
                       </button>
                     </div>
-                    <Link href="/portfolio" role="menuitem" onClick={() => setMenuOpen(false)} className="block rounded-lg px-2 py-2 text-sm hover:bg-white/5">
+                    <Link href="/portfolio" role="menuitem" onClick={() => setMenuOpen(false)} className="block rounded-lg px-2 py-2 text-sm hover:bg-wash">
                       Portfolio
                     </Link>
-                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDepositOpen(true); }} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5">
+                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDepositOpen(true); }} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-wash">
                       Deposit
                     </button>
                     <button
                       type="button"
                       role="menuitem"
-                      className="block w-full rounded-lg px-2 py-2 text-left text-sm text-[#8e8e98] hover:bg-white/5"
+                      className="block w-full rounded-lg px-2 py-2 text-left text-sm text-faint hover:bg-wash"
                       onClick={async () => {
                         await requestWalletDisconnect();
                         await fetch("/api/session", { method: "DELETE" });
@@ -194,7 +196,7 @@ export function Shell({ session, children }: { session: SessionView | null; chil
                 <Link
                   key={href}
                   href={href}
-                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 ${active ? "border-white text-white" : "border-transparent text-[#a1a1aa] hover:text-white"}`}
+                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 ${active ? "border-ink text-ink" : "border-transparent text-faint hover:text-ink"}`}
                 >
                   {label === "Combos" ? <ComboGlyph /> : null}
                   {label}
@@ -214,7 +216,7 @@ export function Shell({ session, children }: { session: SessionView | null; chil
             onChange={(event) => setQuery(event.target.value)}
             placeholder={combo ? "Search markets you can combine" : "Search markets and traders..."}
             aria-label={combo ? "Search markets you can combine" : "Search markets and traders"}
-            className="w-full rounded-xl border border-white/10 bg-[#1a1a1e] px-4 py-3 text-sm outline-none"
+            className="w-full rounded-xl border border-line bg-card px-4 py-3 text-sm outline-none"
           />
         </form>
       </Modal>

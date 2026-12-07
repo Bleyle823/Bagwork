@@ -12,7 +12,7 @@ export default function CareersPage() {
       <ul>
         {roles.map(([title, copy]) => (
           <li key={title}>
-            <strong className="text-white">{title}.</strong> {copy}
+            <strong className="text-ink">{title}.</strong> {copy}
           </li>
         ))}
       </ul>
