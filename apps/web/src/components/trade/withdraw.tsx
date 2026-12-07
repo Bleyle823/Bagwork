@@ -62,22 +62,22 @@ export function WithdrawDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-24" role="dialog" aria-label="Withdraw">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#2a2a2e] p-5 text-[#f4f4f5] shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-line bg-[#2a2a2e] p-5 text-ink shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-semibold">Withdraw</h2>
-          <button type="button" onClick={onClose} className="text-[#c8c8d0]" aria-label="Close">
+          <button type="button" onClick={onClose} className="text-muted" aria-label="Close">
             ×
           </button>
         </div>
-        <p className="mt-3 text-sm text-[#9a9aa6]">Free vault USDC goes to your wallet ATA on Solana devnet. Open Combos stay locked.</p>
+        <p className="mt-3 text-sm text-faint">Free vault USDC goes to your wallet ATA on Solana devnet. Open Combos stay locked.</p>
         <p className="mt-2 text-sm">Available {formatUsd(cashMicro)}</p>
-        <label className="mt-4 block text-sm text-[#9a9aa6]">
+        <label className="mt-4 block text-sm text-faint">
           Amount
           <input
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
             inputMode="decimal"
-            className="mt-1 w-full rounded-xl bg-[#1a1a1e] px-3 py-2 text-lg text-white outline-none"
+            className="mt-1 w-full rounded-xl bg-card px-3 py-2 text-lg text-ink outline-none"
           />
         </label>
         <button type="button" className="mt-2 text-xs text-[#c4b6ff]" onClick={() => setAmount(String(maxUsd))}>
@@ -86,7 +86,7 @@ export function WithdrawDialog({
         <button type="button" disabled={busy || !Number(amount)} onClick={() => void submit()} className="mt-4 w-full rounded-xl bg-[#7c6bff] py-3 font-medium text-white disabled:opacity-60">
           {busy ? "Sending…" : "Withdraw"}
         </button>
-        {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
+        {message ? <p className="mt-3 text-sm text-muted">{message}</p> : null}
       </div>
     </div>
   );

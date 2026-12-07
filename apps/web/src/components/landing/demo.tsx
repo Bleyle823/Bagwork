@@ -28,19 +28,19 @@ export function CollateralDemo() {
         <button
           type="button"
           onClick={() => setSame(true)}
-          className={`rounded-full px-3 py-1.5 text-sm ${same ? "bg-white text-black" : "bg-white/5 text-[#c8c8d0]"}`}
+          className={`rounded-full px-3 py-1.5 text-sm ${same ? "bg-ink text-bg" : "bg-wash text-muted"}`}
         >
           Can&apos;t both win
         </button>
         <button
           type="button"
           onClick={() => setSame(false)}
-          className={`rounded-full px-3 py-1.5 text-sm ${!same ? "bg-white text-black" : "bg-white/5 text-[#c8c8d0]"}`}
+          className={`rounded-full px-3 py-1.5 text-sm ${!same ? "bg-ink text-bg" : "bg-wash text-muted"}`}
         >
           Different markets
         </button>
       </div>
-      <p className="mt-4 text-sm text-[#b7b7c2]">
+      <p className="mt-4 text-sm text-muted">
         Locked separately {formatUsd(gross, 0)}. Locked on the worst case {formatUsd(worst.loss, 0)}.
         {same ? " The same $180 backs both combos." : " Both can win, so both stay locked."}
       </p>

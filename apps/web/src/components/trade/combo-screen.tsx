@@ -374,27 +374,27 @@ export function ComboScreen({
               setFilter(item);
               router.replace(comboHref(item), { scroll: false });
             }}
-            className={`mb-1 flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${filter === item ? "bg-[#2a2a30] text-white" : "text-[#c8c8d0]"}`}
+            className={`mb-1 flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${filter === item ? "bg-ink text-bg" : "text-muted"}`}
           >
-            {crests.get(item) ? <Crest badge={item.slice(0, 3).toUpperCase()} color="#2a2a30" image={crests.get(item)} /> : <RailMark name={item} />}
+            {crests.get(item) ? <Crest badge={item.slice(0, 3).toUpperCase()} color="#e4e4e8" image={crests.get(item)} /> : <RailMark name={item} />}
             {item}
           </button>
         ))}
       </nav>
       <section aria-label="Markets">
-        {days.length === 0 ? <p className="py-8 text-sm text-[#8d8d98]">No markets in this list.</p> : null}
+        {days.length === 0 ? <p className="py-8 text-sm text-faint">No markets in this list.</p> : null}
         {days.map((day) => (
           <div key={day.sort} className="mb-8">
             <div className="mb-2 flex items-baseline gap-3">
               <h2 className="text-2xl font-semibold">{day.label}</h2>
-              {day.label === "Today" || day.label === "Tomorrow" ? <span className="text-sm text-[#9a9aa6]">{day.sub}</span> : null}
+              {day.label === "Today" || day.label === "Tomorrow" ? <span className="text-sm text-faint">{day.sub}</span> : null}
             </div>
             {day.rows.map(({ question, time }) => {
               const teams = matchup(question);
               return (
-              <article key={question.id} className="border-b border-white/10 py-2">
-                <Link href={`/markets/${question.slug}`} className="flex items-center gap-2 py-2 text-sm text-[#9a9aa6]">
-                  <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
+              <article key={question.id} className="border-b border-line py-2">
+                <Link href={`/markets/${question.slug}`} className="flex items-center gap-2 py-2 text-sm text-faint">
+                  <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#e4e4e8" image={question.imageUrl} />
                   <span>{question.subcategory}</span>
                   <span>{venueLabel(question.source)}</span>
                   <span>{time}</span>
@@ -414,7 +414,7 @@ export function ComboScreen({
                           aria-pressed={on}
                           aria-label={`${outcome.name} to win, ${formatPct(outcome.priceTenths)} chance`}
                           onClick={() => tryAdd(legFrom(question, outcome, "yes"))}
-                          className={`h-10 w-[148px] shrink-0 rounded-[10px] border text-sm font-medium ${on ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-white/10 bg-[#1c1c20] text-[#ececf1]"}`}
+                          className={`h-10 w-[148px] shrink-0 rounded-[10px] border text-sm font-medium ${on ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-line bg-card text-muted"}`}
                         >
                           {outcome.badge} {formatPct(outcome.priceTenths)}
                         </button>
@@ -438,7 +438,7 @@ export function ComboScreen({
                             aria-pressed={on}
                             aria-label={side === "yes" ? `${outcome.name} to win, ${formatPct(price)} chance` : `No ${outcome.name}, ${formatPct(price)} chance`}
                             onClick={() => tryAdd(legFrom(question, outcome, side))}
-                            className={`min-w-[92px] rounded-full border px-3 py-2 text-sm ${on ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-white/10 bg-[#17171b]"}`}
+                            className={`min-w-[92px] rounded-full border px-3 py-2 text-sm ${on ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-line bg-surface"}`}
                           >
                             {side === "yes" ? "Yes" : "No"} {formatPct(price)}
                           </button>
@@ -454,20 +454,20 @@ export function ComboScreen({
           </div>
         ))}
       </section>
-      <aside aria-label="Your Combo" className="h-fit rounded-3xl border border-white/10 bg-[#17171b] p-4 lg:sticky lg:top-28">
+      <aside aria-label="Your Combo" className="h-fit rounded-3xl border border-line bg-surface p-4 lg:sticky lg:top-28">
         <div className="flex items-center justify-between">
           <h2 className="font-medium">Your Combo</h2>
-          {combo.legs.length > 0 ? <span className="text-sm text-[#9a9aa6]">{combo.legs.length} of 5</span> : null}
+          {combo.legs.length > 0 ? <span className="text-sm text-faint">{combo.legs.length} of 5</span> : null}
         </div>
         {combo.legs.length === 0 ? (
           <div>
-            <p className="mt-3 text-sm text-[#9a9aa6]">Kalshi and Polymarket in one Combo. Odds from those books; USDC locks on Solana.</p>
+            <p className="mt-3 text-sm text-faint">Kalshi and Polymarket in one Combo. Odds from those books; USDC locks on Solana.</p>
             <ul className="mt-4 space-y-5">
               {ideas.map((idea) => (
                 <li key={idea.legs.map((leg) => leg.outcomeId).join("-")}>
                   <div className="flex items-center gap-2">
                     <span className="text-lg font-semibold text-[#c4b5fd]">{formatMult(idea.multiplier)}</span>
-                    <span className="text-xs text-[#9a9aa6]">{idea.category}</span>
+                    <span className="text-xs text-faint">{idea.category}</span>
                     <button
                       type="button"
                       aria-label="Use this combo"
@@ -489,7 +489,7 @@ export function ComboScreen({
                   </ul>
                 </li>
               ))}
-              {ideas.length === 0 ? <li className="text-sm text-[#8d8d98]">Add two outcomes from different markets.</li> : null}
+              {ideas.length === 0 ? <li className="text-sm text-faint">Add two outcomes from different markets.</li> : null}
             </ul>
           </div>
         ) : (
@@ -500,9 +500,9 @@ export function ComboScreen({
                   <div className="flex items-start justify-between gap-2">
                     <span>
                       {leg.side === "no" ? `No ${leg.name}` : `${leg.name} to win`}
-                      {leg.venue ? <span className="ml-2 text-[11px] text-[#8d8d98]">{venueLabel(leg.venue)}</span> : null}
+                      {leg.venue ? <span className="ml-2 text-[11px] text-faint">{venueLabel(leg.venue)}</span> : null}
                     </span>
-                    <button type="button" onClick={() => combo.remove(leg.questionId)} aria-label={`Remove ${leg.name}`} className="text-[#9a9aa6]">
+                    <button type="button" onClick={() => combo.remove(leg.questionId)} aria-label={`Remove ${leg.name}`} className="text-faint">
                       ×
                     </button>
                   </div>
@@ -515,7 +515,7 @@ export function ComboScreen({
                         onClick={() => {
                           if (leg.side !== side) combo.add({ ...leg, side });
                         }}
-                        className={`rounded-full border px-2 py-0.5 text-xs ${leg.side === side ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-white/10"}`}
+                        className={`rounded-full border px-2 py-0.5 text-xs ${leg.side === side ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-line"}`}
                       >
                         {side === "yes" ? "Yes" : "No"}
                       </button>
@@ -524,33 +524,33 @@ export function ComboScreen({
                 </li>
               ))}
             </ul>
-            <label className="mt-4 block text-sm text-[#9a9aa6]">
+            <label className="mt-4 block text-sm text-faint">
               Amount
-              <input value={combo.stake} onChange={(event) => combo.setStake(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-transparent text-right text-3xl text-white outline-none" />
+              <input value={combo.stake} onChange={(event) => combo.setStake(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-transparent text-right text-3xl text-ink outline-none" />
             </label>
-            <p className="text-right text-xs text-[#8d8d98]">Cash {formatUsd(cashMicro)}</p>
-            {feeMicro > 0 ? <p className="text-right text-xs text-[#8d8d98]">Taker fee {formatUsd(feeMicro)}</p> : null}
+            <p className="text-right text-xs text-faint">Cash {formatUsd(cashMicro)}</p>
+            {feeMicro > 0 ? <p className="text-right text-xs text-faint">Taker fee {formatUsd(feeMicro)}</p> : null}
             <div className="mt-2 flex gap-2">
               {[5, 25, 100].map((step) => (
-                <button key={step} type="button" className="flex-1 rounded-full bg-[#2a2a30] py-1 text-sm" onClick={() => combo.setStake(String((Number(combo.stake) || 0) + step))}>
+                <button key={step} type="button" className="flex-1 rounded-full bg-surface py-1 text-sm" onClick={() => combo.setStake(String((Number(combo.stake) || 0) + step))}>
                   +${step}
                 </button>
               ))}
-              <button type="button" className="flex-1 rounded-full bg-[#2a2a30] py-1 text-sm" onClick={() => combo.setStake(String(Math.max(1, Math.min(1000, Math.floor(cashMicro / 1_000_000)))))}>
+              <button type="button" className="flex-1 rounded-full bg-surface py-1 text-sm" onClick={() => combo.setStake(String(Math.max(1, Math.min(1000, Math.floor(cashMicro / 1_000_000)))))}>
                 Max
               </button>
             </div>
             {combo.legs.length >= 1 ? (
               <div className="mt-4">
-                <p className="text-sm text-[#9a9aa6]">To win · {best ? best.maker : "Waiting on makers"}</p>
+                <p className="text-sm text-faint">To win · {best ? best.maker : "Waiting on makers"}</p>
                 <p className="text-3xl font-semibold text-[#3dd68c]">{best ? formatUsd(best.payoutMicro) : "—"}</p>
                 <p className="text-sm text-[#c4b6ff]">{best ? `Pays ${formatMult(best.multiplier)}` : "Add a market"}</p>
               </div>
             ) : (
-              <p className="mt-4 text-sm text-[#9a9aa6]">Add 1 to 5 markets</p>
+              <p className="mt-4 text-sm text-faint">Add 1 to 5 markets</p>
             )}
             {shown.length > 1 ? (
-              <ul className="mt-2 space-y-1 text-xs text-[#9a9aa6]">
+              <ul className="mt-2 space-y-1 text-xs text-faint">
                 {shown.map((quote) => (
                   <li key={quote.maker}>
                     {quote.maker} {formatMult(quote.multiplier)}
@@ -578,7 +578,7 @@ export function ComboScreen({
                     : "Connect in Reown…"
                   : `Place combo ${formatUsd(Math.round(cost * 1_000_000))}`}
             </button>
-            <p className="mt-2 text-xs text-[#8d8d98]">1% taker fee on the bet, odds on the rest. 1% of profit at settlement. Nothing is sent to Kalshi or Polymarket.</p>
+            <p className="mt-2 text-xs text-faint">1% taker fee on the bet, odds on the rest. 1% of profit at settlement. Nothing is sent to Kalshi or Polymarket.</p>
           </div>
         )}
       </aside>

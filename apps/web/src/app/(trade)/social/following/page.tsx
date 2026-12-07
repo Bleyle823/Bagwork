@@ -16,17 +16,17 @@ export default async function FollowingPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
       <SocialNav section="feed" scope="following" />
-      {!session ? <p className="py-8 text-sm text-[#8d8d98]">Sign in to see traders you follow.</p> : null}
-      {session && names.length === 0 ? <p className="py-8 text-sm text-[#8d8d98]">You are not following anyone yet.</p> : null}
-      {session && names.length > 0 && fills.length === 0 ? <p className="py-8 text-sm text-[#8d8d98]">No recent trades from traders you follow.</p> : null}
+      {!session ? <p className="py-8 text-sm text-faint">Sign in to see traders you follow.</p> : null}
+      {session && names.length === 0 ? <p className="py-8 text-sm text-faint">You are not following anyone yet.</p> : null}
+      {session && names.length > 0 && fills.length === 0 ? <p className="py-8 text-sm text-faint">No recent trades from traders you follow.</p> : null}
       <ul className="divide-y divide-white/5">
         {fills.map((fill) => (
           <li key={fill.id} className="py-3 text-sm">
             <Link href={`/traders/${encodeURIComponent(fill.takerName)}`} className="font-medium">{fill.takerName}</Link>{" "}
-            <span className="text-[#9a9aa6]">{fill.side === "sell" ? "sold" : "bought"}</span>{" "}
-            <span className="text-[#6f6f78]">{formatAgo(fill.createdAt)}</span>
-            <p className="text-[#d7d7de]">{fill.title}</p>
-            <p className="text-xs text-[#8d8d98]">{formatUsd(fill.notionalMicro)} at {formatAsk(fill.priceTenths)}</p>
+            <span className="text-faint">{fill.side === "sell" ? "sold" : "bought"}</span>{" "}
+            <span className="text-faint">{formatAgo(fill.createdAt)}</span>
+            <p className="text-muted">{fill.title}</p>
+            <p className="text-xs text-faint">{formatUsd(fill.notionalMicro)} at {formatAsk(fill.priceTenths)}</p>
           </li>
         ))}
       </ul>

@@ -23,10 +23,10 @@ export default async function SocialPage() {
       <section>
         <SocialNav section="feed" scope="everyone" />
         <ul className="divide-y divide-white/5">
-          {fills.length === 0 ? <li className="py-8 text-sm text-[#8d8d98]">Trades from the book show up here.</li> : null}
+          {fills.length === 0 ? <li className="py-8 text-sm text-faint">Trades from the book show up here.</li> : null}
           {fills.map((fill) => (
             <li key={fill.id} className="flex items-center gap-3 py-3">
-              <Link href={`/traders/${encodeURIComponent(fill.takerName)}`} className="grid h-9 w-9 place-items-center rounded-full bg-[#2a2a30] text-xs">
+              <Link href={`/traders/${encodeURIComponent(fill.takerName)}`} className="grid h-9 w-9 place-items-center rounded-full bg-surface text-xs">
                 {fill.takerName.slice(0, 2).toUpperCase()}
               </Link>
               <TradePeek
@@ -45,9 +45,9 @@ export default async function SocialPage() {
         </ul>
       </section>
       <aside>
-        <h2 className="text-sm text-[#9a9aa6]">Traders to follow</h2>
+        <h2 className="text-sm text-faint">Traders to follow</h2>
         <ul className="mt-3 space-y-3">
-          {leaders.length === 0 ? <li className="text-sm text-[#8d8d98]">Ranks appear after the first trades.</li> : null}
+          {leaders.length === 0 ? <li className="text-sm text-faint">Ranks appear after the first trades.</li> : null}
           {leaders.slice(0, 6).map((leader) => (
             <li key={leader.name} className="flex items-center gap-2">
               <Link href={`/traders/${encodeURIComponent(leader.name)}`} className="min-w-0 flex-1 text-sm">

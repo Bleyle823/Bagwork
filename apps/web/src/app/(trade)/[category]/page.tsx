@@ -107,14 +107,14 @@ function LeagueStrip({
   };
   return (
     <nav aria-label="Leagues" className="mx-auto flex max-w-[1240px] gap-2 overflow-x-auto px-4 pt-4 text-sm">
-      <Link href={href()} className={`shrink-0 rounded-full px-3 py-1 ${active ? "bg-white/5 text-[#c8c8d0]" : "bg-white text-black"}`}>
+      <Link href={href()} className={`shrink-0 rounded-full px-3 py-1 ${active ? "bg-wash text-muted" : "bg-ink text-bg"}`}>
         All
       </Link>
       {leagues.map((league) => (
         <Link
           key={league}
           href={href(league)}
-          className={`shrink-0 rounded-full px-3 py-1 ${active === league ? "bg-white text-black" : "bg-white/5 text-[#c8c8d0]"}`}
+          className={`shrink-0 rounded-full px-3 py-1 ${active === league ? "bg-ink text-bg" : "bg-wash text-muted"}`}
         >
           {league}
         </Link>

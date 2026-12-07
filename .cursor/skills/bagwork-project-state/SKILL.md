@@ -14,6 +14,7 @@ Read [project-state.md](project-state.md) before changing architecture, regenera
 - Do **not** invent 24h movers / open interest. Catalog, books, charts, and Combo settlement come from **Polymarket** (Gamma + CLOB). Kalshi is optional extra only.
 - Do **not** use Hyperliquid: no HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, or HYPE. Totalis-on-HL is UX reference only. See `docs/totalis-parity.plan.md` venue law.
 - Never print, log, or commit `SOLANA_PAYER_KEY`, seed phrases, or `.env` secrets. Root `.env` is **not** loaded by `next dev`; `apps/web/.env` is.
+- When the user asks to **commit** or **push** Bagwork work, follow [bagwork-git-land](../bagwork-git-land/SKILL.md) (integrate branch → develop → main).
 - Do not regenerate `target/deploy/*-keypair.json` or `declare_id!` unless the user explicitly asks for new program ids.
 
 ## Already done — do not redo from scratch

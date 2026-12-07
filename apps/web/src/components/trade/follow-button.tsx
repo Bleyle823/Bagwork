@@ -13,7 +13,7 @@ export function FollowButton({ name, following }: { name: string; following: boo
     <button
       type="button"
       disabled={pending}
-      className="rounded-full bg-[#2a2a30] px-3 py-1 text-sm"
+      className="rounded-full bg-surface px-3 py-1 text-sm"
       onClick={async () => {
         setPending(true);
         const response = await postJson("/api/follow", { name });
