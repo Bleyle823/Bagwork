@@ -1,16 +1,16 @@
-# Bagwork chain ingest → Neon (Goldsky Turbo, Solana mainnet).
+# Bagwork chain ingest → Supabase Postgres (Goldsky Turbo, Solana mainnet).
 # Devnet is indexed by apps/indexer via RPC; Goldsky has no solana-devnet dataset.
 # Omit start_block so we start at the latest slot (no full-chain backfill).
 #
 # Prerequisites:
 #   goldsky login
-#   node scripts/goldsky-neon-secret.mjs
-#   goldsky turbo validate infra/goldsky/bagwork-solana-neon.yaml
-#   goldsky turbo apply infra/goldsky/bagwork-solana-neon.yaml
+#   node scripts/goldsky-postgres-secret.mjs
+#   goldsky turbo validate infra/goldsky/bagwork-solana-supabase.yaml
+#   goldsky turbo apply infra/goldsky/bagwork-solana-supabase.yaml
 #
 # Program ids are the deployed Bagwork programs (same keys on mainnet when we ship).
 
-name: bagwork-solana-neon
+name: bagwork-solana-supabase
 resource_size: s
 
 sources:
@@ -40,10 +40,10 @@ transforms:
       )
 
 sinks:
-  neon_ix:
+  postgres_ix:
     type: postgres
     from: bagwork_programs
     schema: goldsky
     table: solana_instructions
-    secret_name: BAGWORK_NEON
+    secret_name: BAGWORK_POSTGRES
     primary_key: id

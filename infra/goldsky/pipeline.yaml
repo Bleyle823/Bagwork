@@ -1,5 +1,5 @@
 # Legacy Mirror sketch. Solana instruction datasets are Turbo-only and mainnet-only.
-# Use infra/goldsky/bagwork-solana-neon.yaml with `goldsky turbo apply`.
+# Use infra/goldsky/bagwork-solana-supabase.yaml with `goldsky turbo apply`.
 # Devnet chain logs are ingested by apps/indexer into public.chain_events.
 
 name: bagwork-devnet
@@ -14,5 +14,5 @@ programs:
     address: GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7
   - name: bagwork_combo
     address: 6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa
-sink: neon schema goldsky via Turbo secret BAGWORK_NEON
+sink: Supabase Postgres schema goldsky via Turbo secret BAGWORK_POSTGRES
 note: See docs/indexer.plan.md.
