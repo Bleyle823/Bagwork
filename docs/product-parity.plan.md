@@ -1,18 +1,18 @@
-# Bagwork ↔ Totalis parity plan (Solana)
+# Bagwork product parity plan (Solana)
 
-**Status:** Phase 0–3 wired in the app (2 Dec 2026). Ticket Buy/Sell is a 1-leg vault RFQ (Polymarket chart stays venue-only). Privy (or injected) `signAndSendTransaction` sends faucet, Combo lock, and withdraw; `settle` uses the **user** vault PDA; indexer writes a real settle signature when the payer key is present; portfolio cash-out is live. Phase 4 (`bagwork_markets` CLOB) not started.  
-**Sources:** Totalis Hyperliquid blog “What is Totalis?” (10 / 16 Nov 2026), Totalis Solana docs (`docs-main/solana` and `docs.totalis.trade`), live Bagwork as of 2 Dec 2026, **Privy docs** ([llms.txt](https://docs.privy.io/llms.txt) index, MCP at [docs.privy.io/mcp](https://docs.privy.io/mcp)).  
+**Status:** Phase 0–3 wired in the app (2 Dec 2026). Ticket Buy/Sell is a 1-leg vault RFQ (Polymarket chart stays venue-only). Privy (or injected) `signAndSendTransaction` sends faucet, Combo lock, and withdraw; `settle` uses the **user** vault PDA; indexer writes a real settle signature when the payer key is present; portfolio cash-out is live. Phase 4 (`bagwork_markets` CLOB) not started.
+**Sources:** Hyperliquid parlay product blog (10 / 16 Nov 2026), local Solana parlay notes (`docs-main/solana`), live Bagwork as of 2 Dec 2026, **Privy docs** ([llms.txt](https://docs.privy.io/llms.txt) index, MCP at [docs.privy.io/mcp](https://docs.privy.io/mcp)).
 **Related:** [indexer.plan.md](indexer.plan.md) (display vs chain ingest), [parlay-workflow.md](parlay-workflow.md) (vault status machine), [backend-clone.plan.md](backend-clone.plan.md) (Solana clone notes).
 
-This is the work order to make Bagwork a **working Solana product with the same two-layer shape as Totalis**, without the Neon matcher owning the screen, without fake cash, and without any Hyperliquid chain.
+This is the work order to make Bagwork a **working Solana product with the same two-layer singles + combo shape**, without the Neon matcher owning the screen, without fake cash, and without any Hyperliquid chain.
 
 ### Venue law — Polymarket, never Hyperliquid
 
-Totalis’s public app runs on **Hyperliquid** (HIP-4 markets, HyperCore order book, HyperEVM vault). That blog is a **product-shape** reference only: singles vs Combos, RFQ, fees, exportable wallet.
+The HL reference app runs on **Hyperliquid** (HIP-4 markets, HyperCore order book, HyperEVM vault). That blog is a **product-shape** reference only: singles vs Combos, RFQ, fees, exportable wallet.
 
 **Bagwork does not use Hyperliquid at all.** No HIP-4, no HyperCore, no HyperEVM, no Hyperliquid RPC, no builder codes, no HYPE gas, no `hyperliquid` SDK, no HIP-4 deployer list. Do not index, trade, or settle against Hyperliquid.
 
-| Totalis (Hyperliquid) — do not build | Bagwork — actually build |
+| HL reference — do not build | Bagwork — actually build |
 | --- | --- |
 | HIP-4 catalog | **Polymarket Gamma** catalog |
 | HyperCore L2, history, tape | **Polymarket CLOB** (`/book`, `prices-history`, market WS) |
@@ -23,14 +23,14 @@ Kalshi may stay as an **optional extra catalog** already in `packages/venues`. I
 
 ---
 
-## 1. What Totalis actually is (the blog, compressed)
+## 1. Reference product shape (HL) (the blog, compressed)
 
-Totalis is **not** a venue. It does not create HIP-4 markets and it does not run the singles order book.
+The HL reference is **not** a venue. It does not create HIP-4 markets and it does not run the singles order book.
 
 | Layer | What it is | Who is the counterparty | Where funds sit |
 | --- | --- | --- | --- |
 | **Single** | One Yes/No, traded on Hyperliquid HyperCore | Another trader on the public book | Trader’s HyperCore USDC |
-| **Combo** | 2–5 legs, RFQ, pays only if every leg wins | A market maker who quoted the whole Combo | Totalis vault on HyperEVM |
+| **Combo** | 2–5 legs, RFQ, pays only if every leg wins | A market maker who quoted the whole Combo | vault on HyperEVM |
 
 Rules that matter for a clone:
 
@@ -41,24 +41,24 @@ Rules that matter for a clone:
 - RFQ: 20s for new quotes, **2s** for the maker to confirm after accept, **30s** for a cash-out bid. No quote is guaranteed. Decline / timeout = nothing charged.
 - Stake ≤ 1,000 USDC, payout ≤ 1,000× stake, net stake after fee ≥ 0.9 USDC.
 - A market joins Combos only inside **7 days**, with a **live two-sided price**, from a listed deployer, **one leg per question**.
-- Wallet is **embedded and exportable**. Vault moves only with the owner’s signature. Totalis pays gas. No token.
+- Wallet is **embedded and exportable**. Vault moves only with the owner’s signature. Relayer may pay gas. No token.
 - Settlement is automatic from Hyperliquid’s own result. A losing leg closes the Combo without waiting for the rest. Cancelled market refunds stake **including** the entry fee.
 
-That is the **Totalis** product on Hyperliquid. Bagwork copies the **split and the UX**, not the chain. Listed questions, prices, books, charts, and Combo settlement come from **Polymarket**, not HIP-4.
+That is the HL reference product shape. Bagwork copies the **split and the UX**, not the chain. Listed questions, prices, books, charts, and Combo settlement come from **Polymarket**, not HIP-4.
 
 ---
 
 ## 2. Solana mapping (the constraint that decides architecture)
 
-Hyperliquid is Totalis’s venue. Bagwork’s venue is **Polymarket**. There is no HIP-4 on Solana, and we will not add a Hyperliquid client to fake one.
+Hyperliquid is The reference product’s venue. Bagwork’s venue is **Polymarket**. There is no HIP-4 on Solana, and we will not add a Hyperliquid client to fake one.
 
 Two honest mappings. Pick one and keep it for the whole product.
 
 ### Mapping A — recommended (Solana cash + Polymarket display)
 
-This is what the Totalis **Solana** docs already describe, with Polymarket as the public book (the role HyperCore plays for Totalis).
+This is what the **Solana parlay** docs already describe, with Polymarket as the public book (the role HyperCore plays for ).
 
-| Totalis on Hyperliquid (reference only) | Bagwork |
+| HL reference (reference only) | Bagwork |
 | --- | --- |
 | HIP-4 catalog + HyperCore L2/history | **Polymarket** Gamma + CLOB. **Display only.** (Kalshi optional extra.) |
 | Single = sign an order onto HyperCore | Single ticket is **view + 1-leg RFQ** (Solana docs allow 1–5 legs) **or** disabled until `bagwork_markets` has makers. Never a house AMM that moves the Polymarket chart. |
@@ -67,7 +67,7 @@ This is what the Totalis **Solana** docs already describe, with Polymarket as th
 | Embedded wallet, exportable key | Privy Solana embedded wallet, exportable. Vault PDA `["vault", owner]`. |
 | One cash number, three places | Wallet SPL USDC + vault free + vault locked. |
 
-**Why this first:** Combos are the only thing Totalis has that Polymarket does not. The vault program is already on devnet. The Polymarket indexer is already in Neon. The loopholes (matcher writes the chart, fake $1,000, faucet to the deployer) are all in the **single** path.
+**Why this first:** Combos are the differentiated product that Polymarket does not. The vault program is already on devnet. The Polymarket indexer is already in Neon. The loopholes (matcher writes the chart, fake $1,000, faucet to the deployer) are all in the **single** path.
 
 ### Mapping B — later (Bagwork CLOB, still settled from Polymarket)
 
@@ -87,7 +87,7 @@ Do **not** start Mapping B until Mapping A Combos lock, confirm, settle, and cas
 
 | Blog | Bagwork now | Gap |
 | --- | --- | --- |
-| Single trades a public book; Totalis is not counterparty | `placeOrder` in Neon vs `HOUSE_ID`; `execute()` then `renormalize` with impact `max(1, round(spent/2e6))` (~0.1pp per $2) | **House is the book.** Close it. |
+| Single trades a public book; is not counterparty | `placeOrder` in Neon vs `HOUSE_ID`; `execute()` then `renormalize` with impact `max(1, round(spent/2e6))` (~0.1pp per $2) | **House is the book.** Close it. |
 | Screen price = public book | `outcomes.price_tenths` overwritten by fills; candles truncated `DELETE … OFFSET 48` | Display plane mixed with cash plane. |
 | Order book is on-chain L2 | `touchLadder` paints a fake house ±1¢ ladder, optionally mixed with venue CLOB | Generic book. Venue `book_snapshots` already exist — use them alone. |
 | Combo quoted by competing makers, held in vault | HTTP RFQ → 15s quotes → 5s confirm → `lock_parlay` **signed by `SOLANA_PAYER_KEY`**, taker vault = **payer**, not the user | Combo shape is right; **identity and signatures are wrong**. |
@@ -99,7 +99,7 @@ Do **not** start Mapping B until Mapping A Combos lock, confirm, settle, and cas
 
 | Blog | Bagwork now | Gap |
 | --- | --- | --- |
-| Embedded wallet, exportable key, Totalis holds no key | `WalletProviders` returns `children`. Session is a **display-name cookie**. `createAccount` mints a random address and **$1,000 Neon cash**. | Not a wallet. Not Solana. |
+| Embedded wallet, exportable key, Bagwork holds no key | `WalletProviders` returns `children`. Session is a **display-name cookie**. `createAccount` mints a random address and **$1,000 Neon cash**. | Not a wallet. Not Solana. |
 | USDC in wallet / vault / HyperCore; vault moves only with owner signature | Faucet mints to **payer vault**. `lock_parlay` / `settle` always use payer + derived house/fee. User never signs. | Operator-custodial paper on a real program. |
 | Deposit/withdraw free; first HyperCore activation is HL’s 1 USDC | Deposit credits Neon after minting to deployer | Show vault gross/locked/free from chain; withdraw = `withdraw` ix on user vault. |
 | Combo 1.5% entry + 1% profit; singles ~0.1% builder | `TAKER_FEE_BPS = 100` (1%), `PROFIT_FEE_BPS = 100`. Singles size $1–$10,000 with no builder fee. | **Keep Solana docs (1% + 1%) as chain truth** unless we change the program. Do not silently adopt 1.5%. Optional later: fee config. |
@@ -116,7 +116,7 @@ Do **not** start Mapping B until Mapping A Combos lock, confirm, settle, and cas
 | ~253 HIP-4 markets; ~70% Combo-eligible | Polymarket (and optional Kalshi) via indexer (~84 persisted). Not HIP-4. | **Correct.** Do not add Hyperliquid markets. Grow the Polymarket catalog. |
 | Invite-only, 5 invites, referrals 40/10/3 | Visitor cookie `bagwork_rid`; no invite gate | Phase 5. Not a blocker for honest trading. |
 | No token | None | Keep. |
-| Totalis pays gas | User or payer pays depending on ix | Relayer later; first make the **user** the taker signer even if they pay rent. |
+| Relayer may pay gas | User or payer pays depending on ix | Relayer later; first make the **user** the taker signer even if they pay rent. |
 | Builders / MM API / status page | MM names are hardcoded `Keel` / `Northline` / `Sable` with vig 0.968 / 0.94 / 0.9 | Formula quotes, not competing software. Replace with a quote adapter interface. |
 
 ---
@@ -176,7 +176,7 @@ Goldsky stays mainnet-only Turbo → `goldsky.solana_instructions`. Do not block
 
 ### Phase 2 — honest balances + Privy (the wallet)
 
-**Goal:** the account on screen is a **user-owned Solana pubkey** that owns a `bagwork_vault` PDA. Neither Bagwork nor Privy holds the key. This is Totalis’s “embedded wallet, export from Account, vault moves only with your signature.”
+**Goal:** the account on screen is a **user-owned Solana pubkey** that owns a `bagwork_vault` PDA. Neither Bagwork nor Privy holds the key. This is The reference product’s “embedded wallet, export from Account, vault moves only with your signature.”
 
 **Custody choice (do not mix):** [User wallets](https://docs.privy.io/wallets/overview/solutions/user-wallets.md) — non-custodial embedded wallets, plus optional Phantom/Backpack via connectors. **Not** organization wallets, treasury wallets, or server authorization keys that can move user USDC. Server signers are for Phase 5 gas sponsorship only, with policies that cannot withdraw.
 
@@ -185,16 +185,16 @@ Goldsky stays mainnet-only Turbo → `goldsky.solana_instructions`. Do not block
 1. Fetch the index: [https://docs.privy.io/llms.txt](https://docs.privy.io/llms.txt)
 2. Use the **Privy Docs MCP** at [https://docs.privy.io/mcp](https://docs.privy.io/mcp) — tools `search_privy_docs` and `query_docs_filesystem_privy_docs` (read `.mdx` paths). Add that MCP to Cursor/T3 so Phase 2 implementation hits live docs. Prefer MCP answers over this plan if they disagree.
 3. Canonical pages for this phase:
-   - Embedded wallets overview: [wallets/overview/embedded](https://docs.privy.io/wallets/overview/embedded.md)
-   - React install / setup: [basics/react/installation](https://docs.privy.io/basics/react/installation.md), [basics/react/setup](https://docs.privy.io/basics/react/setup.md)
-   - Solana Next.js: [recipes/solana/getting-started-with-privy-and-solana](https://docs.privy.io/recipes/solana/getting-started-with-privy-and-solana.md)
-   - Devnet RPCs: [basics/react/advanced/configuring-solana-networks](https://docs.privy.io/basics/react/advanced/configuring-solana-networks.md)
-   - External wallets (Phantom): [wallets/connectors/usage/connecting-external-wallets](https://docs.privy.io/wallets/connectors/usage/connecting-external-wallets.md)
-   - SPL transfers (vault deposit path): [recipes/solana/send-spl-tokens](https://docs.privy.io/recipes/solana/send-spl-tokens.md)
-   - Export key: [wallets/wallets/export](https://docs.privy.io/wallets/wallets/export.md) — Solana tab, `useExportWallet` from `@privy-io/react-auth/solana`
-   - Identity tokens on the Next.js App Router: [user-management/users/identity-tokens](https://docs.privy.io/user-management/users/identity-tokens.md)
-   - Node verify: [basics/nodeJS/installation](https://docs.privy.io/basics/nodeJS/installation.md) (`@privy-io/node`)
-   - CSP: [security/implementation-guide/content-security-policy](https://docs.privy.io/security/implementation-guide/content-security-policy.md)
+ - Embedded wallets overview: [wallets/overview/embedded](https://docs.privy.io/wallets/overview/embedded.md)
+ - React install / setup: [basics/react/installation](https://docs.privy.io/basics/react/installation.md), [basics/react/setup](https://docs.privy.io/basics/react/setup.md)
+ - Solana Next.js: [recipes/solana/getting-started-with-privy-and-solana](https://docs.privy.io/recipes/solana/getting-started-with-privy-and-solana.md)
+ - Devnet RPCs: [basics/react/advanced/configuring-solana-networks](https://docs.privy.io/basics/react/advanced/configuring-solana-networks.md)
+ - External wallets (Phantom): [wallets/connectors/usage/connecting-external-wallets](https://docs.privy.io/wallets/connectors/usage/connecting-external-wallets.md)
+ - SPL transfers (vault deposit path): [recipes/solana/send-spl-tokens](https://docs.privy.io/recipes/solana/send-spl-tokens.md)
+ - Export key: [wallets/wallets/export](https://docs.privy.io/wallets/wallets/export.md) — Solana tab, `useExportWallet` from `@privy-io/react-auth/solana`
+ - Identity tokens on the Next.js App Router: [user-management/users/identity-tokens](https://docs.privy.io/user-management/users/identity-tokens.md)
+ - Node verify: [basics/nodeJS/installation](https://docs.privy.io/basics/nodeJS/installation.md) (`@privy-io/node`)
+ - CSP: [security/implementation-guide/content-security-policy](https://docs.privy.io/security/implementation-guide/content-security-policy.md)
 
 #### 2.1 Dashboard (once)
 
@@ -203,7 +203,7 @@ Create a Privy app (or reuse the existing App ID). Configure:
 | Setting | Value |
 | --- | --- |
 | Chains | **Solana only** (no Ethereum embedded wallet) |
-| Login | Email + Google (Totalis) + wallet (Phantom) |
+| Login | Email + Google () + wallet (Phantom) |
 | Embedded wallets | Solana, create on login for users without a wallet |
 | Identity tokens | **On** — User management → Authentication → Advanced → “Return user data in an identity token” |
 | Allowed domains | `localhost:3847`, `127.0.0.1:3847`, production host |
@@ -234,30 +234,30 @@ When set, mount (live docs, Solana Next.js recipe + setup):
 
 ```tsx
 <PrivyProvider
-  appId={process.env.NEXT_PUBLIC_PRIVY_APP_ID!}
-  config={{
-    appearance: {
-      theme: "dark",
-      accentColor: "#7c6bff",
-      showWalletLoginFirst: false,
-      walletChainType: "solana-only",
-    },
-    loginMethods: ["email", "google", "wallet"],
-    solana: {
-      rpcs: {
-        "solana:devnet": {
-          rpc: createSolanaRpc(process.env.NEXT_PUBLIC_SOLANA_RPC ?? "https://api.devnet.solana.com"),
-          rpcSubscriptions: createSolanaRpcSubscriptions("wss://api.devnet.solana.com"),
-        },
-      },
-    },
-    externalWallets: {
-      solana: { connectors: toSolanaWalletConnectors() },
-    },
-    embeddedWallets: {
-      solana: { createOnLogin: "users-without-wallets" },
-    },
-  }}
+ appId={process.env.NEXT_PUBLIC_PRIVY_APP_ID!}
+ config={{
+ appearance: {
+ theme: "dark",
+ accentColor: "#7c6bff",
+ showWalletLoginFirst: false,
+ walletChainType: "solana-only",
+ },
+ loginMethods: ["email", "google", "wallet"],
+ solana: {
+ rpcs: {
+ "solana:devnet": {
+ rpc: createSolanaRpc(process.env.NEXT_PUBLIC_SOLANA_RPC ?? "https://api.devnet.solana.com"),
+ rpcSubscriptions: createSolanaRpcSubscriptions("wss://api.devnet.solana.com"),
+ },
+ },
+ },
+ externalWallets: {
+ solana: { connectors: toSolanaWalletConnectors() },
+ },
+ embeddedWallets: {
+ solana: { createOnLogin: "users-without-wallets" },
+ },
+ }}
 >
 ```
 
@@ -265,7 +265,7 @@ Notes from docs:
 
 - `config.solana.rpcs` is required **only** for Privy’s embedded `signTransaction` / `signAndSendTransaction` UIs. We will use those, so set **devnet** (not mainnet-beta).
 - `toSolanaWalletConnectors()` is required to detect Phantom / Backpack. Deposit copy already mentions them.
-- `createOnLogin: "users-without-wallets"` — one Solana embedded wallet, matching Totalis. Do **not** use `"all-users"` (extra wallets) unless we need HD accounts.
+- `createOnLogin: "users-without-wallets"` — one Solana embedded wallet, matching Reference product. Do **not** use `"all-users"` (extra wallets) unless we need HD accounts.
 - Wait on `usePrivy().ready` (and `useWallets().ready`) before reading user/wallet state.
 
 Login UX: `useLogin()` from `@privy-io/react-auth` on the existing sign-in control in `state.tsx` / shell. Do not keep the display-name cookie path once Privy is configured.
@@ -280,15 +280,15 @@ Replace with:
 2. Client (or middleware) hits `POST /api/session` with no display-name body, or sends the identity token in `privy-id-token` header if cookies are blocked.
 3. Route uses `@privy-io/node`:
 
-   ```ts
-   const privy = new PrivyClient({
-     appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!,
-     appSecret: process.env.PRIVY_APP_SECRET!,
-   });
-   const user = await privy.users().get({ id_token: idToken });
-   ```
+ ```ts
+ const privy = new PrivyClient({
+ appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!,
+ appSecret: process.env.PRIVY_APP_SECRET!,
+ });
+ const user = await privy.users().get({ id_token: idToken });
+ ```
 
-   **Do not** call `verifyAuthToken` on an identity token (docs: that method is access tokens only).
+ **Do not** call `verifyAuthToken` on an identity token (docs: that method is access tokens only).
 4. Read the Solana wallet from `user.linked_accounts` (`type === "wallet"`, `chain_type === "solana"`, prefer `wallet_client_type === "privy"`, else the connected Phantom).
 5. Upsert `accounts` by **that address**. `cash_micro = 0`. Display name = email local-part or `user.id` slice, user-editable later. No `randomAddress`.
 6. Keep `bagwork_session` as our own cookie **or** trust `privy-id-token` on every request. Prefer verifying the identity token on each authenticated API call so a stolen `bagwork_session` is not enough.
@@ -316,7 +316,7 @@ Withdraw SPL from the wallet into the vault (or out to another address) follows 
 
 Header balance = on-chain vault gross/free + wallet ATA. Stop treating Neon `cash_micro` as money; it can cache a last-known micro for the desk, refreshed from RPC/indexer.
 
-#### 2.6 Export (Totalis Account → Private key)
+#### 2.6 Export (Account → Private key)
 
 Account page: `useExportWallet` from `@privy-io/react-auth/solana`. Only if `ready && authenticated` and a linked Solana Privy wallet exists. Solana export format is **Base58**. Copy: anyone with this key can move everything. **Never** call server `exportPrivateKey` / REST `/v1/wallets/{id}/export` for user wallets — that is for wallets the app owns, and it would put the key on our server.
 
@@ -348,18 +348,18 @@ Stop test:
 
 `chain.ts` today is the bug: owner and fee-payer are both `loadPayer()`. Phase 2 splits them; Phase 3 uses the user signature on Combo lock.
 
-### Phase 3 — Combo as the real product (this is Totalis)
+### Phase 3 — Combo as the real product
 
 **Goal:** 2–5 legs, competing quotes, user-signed lock, maker confirm, indexer settle, optional cash-out.
 
 Keep **Solana fee math** unless we explicitly change the program:
 
 ```
-taker_fee    = floor(stake * 100 / 10000)     # 1%
-user_cost    = stake - taker_fee
+taker_fee = floor(stake * 100 / 10000) # 1%
+user_cost = stake - taker_fee
 total_payout = user_cost * quoted_odds
-mm_risk      = total_payout - user_cost
-profit_fee   = floor(winner_profit * 100 / 10000)
+mm_risk = total_payout - user_cost
+profit_fee = floor(winner_profit * 100 / 10000)
 ```
 
 Timers: keep 15s quote / 5s confirm / 90s request (Solana docs) until MMs exist; then we can set 20s / 2s / 30s cash-out to match the blog without touching lock math.
@@ -397,7 +397,7 @@ Until makers quote this book it will be empty. That is correct. Do not refill it
 
 ### Phase 5 — product completion (blog extras, not blockers)
 
-- Invite codes + 5 invites; geo copy (Totalis excludes US persons — legal, not code, until you have counsel).
+- Invite codes + 5 invites; geo copy (Some jurisdictions exclude US persons — legal, not code, until you have counsel).
 - Referrals 40% / 10% / 3% of **Combo** fees, weekly, min $5, unlock after $5 traded.
 - SSE/WebSocket for RFQ (`rfq:{id}`) instead of 2s HTTP poll.
 - Maker collateral netting (`bagwork_combo` worst-case) wired to live maker books, not only the landing page demo.
@@ -411,7 +411,7 @@ Until makers quote this book it will be empty. That is correct. Do not refill it
 
 | Piece | Where | Reuse |
 | --- | --- | --- |
-| Trade UI (board, ticket, combo, portfolio, social) | `apps/web` | Keep Bagwork purple. No Totalis name. |
+| Trade UI (board, ticket, combo, portfolio, social) | `apps/web` | Keep Bagwork purple. Bagwork branding only. |
 | Vault / markets / combo programs on **devnet** | ids in project-state skill | Do not rotate keypairs. |
 | Test USDC + faucet PDA | `7bEkF8uXGTsS6HHHymVqefvMNMcSuvcf4T6hgXUWQiFN` | Faucet to **user** vault, not payer. |
 | RFQ tables | `quote_requests`, `quotes`, `combo_positions`, `chain_ops` | Fix signers and status; don’t new schema unless cash-out needs a table. |
@@ -424,9 +424,9 @@ Until makers quote this book it will be empty. That is correct. Do not refill it
 
 ## 7. REA (use it, don’t wait on it)
 
-REA cannot open Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` from RPC account data (no ELF). Do not treat `rea-main` as a Totalis dump.
+REA cannot open third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` from RPC account data (no ELF). Do not treat `rea-main` as a product dump.
 
-Use REA **browser** tools against `https://app.totalis.trade/` when a capture session is available, for:
+Use REA **browser** tools against `the reference trading app` when a capture session is available, for:
 
 - Combo RFQ timing (quote TTL, confirm countdown, empty-quote UX).
 - Cash-out sheet (who is asked, 30s, profit fee line).
@@ -456,8 +456,8 @@ Tests: engine tests keep `renormalize`/`touchLadder` as **unit** tests of a matc
 
 ## 9. Out of scope / will not do
 
-- Deploy or call Totalis’s program. Clone behavior, not their accounts.
-- **Anything Hyperliquid:** HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, HYPE gas, Hyperliquid SDKs. Totalis-on-HL is a UX reference, not a backend.
+- Deploy or call third-party programs. Clone behavior, not their accounts.
+- **Anything Hyperliquid:** HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, HYPE gas, Hyperliquid SDKs. HL-based reference UX only, not a backend.
 - Goldsky Feeds `/polymarket/*` for charts (wallet CTF, not CLOB). Use Polymarket CLOB / Gamma instead.
 - Invent 24h movers, OI, or HIP-4 markets.
 - A Bagwork token.

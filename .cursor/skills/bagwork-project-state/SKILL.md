@@ -1,6 +1,6 @@
 ---
 name: bagwork-project-state
-description: Current Bagwork product state, live Solana devnet program ids, Goldsky+Supabase indexer, what is already built, and what not to redo. Use when picking up Bagwork, continuing work, deploying, cloning Totalis, touching the vault/parlay path, Supabase, Goldsky, charts/orderbook, or Windows cargo-build-sbf.
+description: Current Bagwork product state, live Solana devnet program ids, Goldsky+Supabase indexer, what is already built, and what not to redo. Use when picking up Bagwork, continuing work, deploying, continuing Bagwork, touching the vault/parlay path, Supabase, Goldsky, charts/orderbook, or Windows cargo-build-sbf.
 ---
 
 # Bagwork project state
@@ -9,17 +9,17 @@ Read [project-state.md](project-state.md) before changing architecture, regenera
 
 ## Hard rules
 
-- Branding is **Bagwork** (purple). Do not use the Totalis name or marks in the product.
-- Do **not** send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
+- Branding is **Bagwork** (purple). Use Bagwork branding only in the product.
+- Do **not** send transactions to third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
 - Do **not** invent 24h movers / open interest. Catalog, books, charts, and Combo settlement come from **Polymarket** (Gamma + CLOB). Kalshi is optional extra only.
-- Do **not** use Hyperliquid: no HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, or HYPE. Totalis-on-HL is UX reference only. See `docs/totalis-parity.plan.md` venue law.
+- Do **not** use Hyperliquid: no HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, or HYPE. HL-based reference UX only. See `docs/product-parity.plan.md` venue law.
 - Never print, log, or commit `SOLANA_PAYER_KEY`, seed phrases, or `.env` secrets. Root `.env` is **not** loaded by `next dev`; `apps/web/.env` is.
 - When the user asks to **commit** or **push** Bagwork work, follow [bagwork-git-land](../bagwork-git-land/SKILL.md) (integrate branch → develop → main).
 - Do not regenerate `target/deploy/*-keypair.json` or `declare_id!` unless the user explicitly asks for new program ids.
 
 ## Already done — do not redo from scratch
 
-- Totalis-shaped trade UI (markets, ticket, combo, portfolio, social) with Bagwork branding.
+- Trade UI (markets, ticket, combo, portfolio, social) with Bagwork branding.
 - Supabase Postgres book for **singles**. Catalog sync from Polymarket + Kalshi.
 - `bagwork_vault`, `bagwork_markets`, `bagwork_combo` **built and deployed to Solana devnet** (ids below).
 - Test USDC mint with faucet PDA authority; user/house/fee vaults opened; on-chain faucet + `lock_parlay` e2e (`chain_ops.status = confirmed`).
@@ -51,12 +51,12 @@ Payer pubkey (not secret): `8S7wsCxp2HPupeKRYLbgobK1gToVV8MDqFQ9LeJ9eY7t`. Clust
 ## Still open
 
 - **Hackathon E2E:** `docs/hackathon-complete.plan.md`. Judge loop is live in the Combo rail (`DemoStrip`) + `GET /api/v1/health` + `npm run smoke` (payer lock + void settle). Still need Helius in a live room, Privy/Phantom sign-in, and a video. Do not start `bagwork_markets` CLOB or mainnet this week.
-- **Parity:** `docs/totalis-parity.plan.md`. Phase 0–3 in the app: venue-only books; Buy/Sell on a ticket is a 1-leg vault RFQ (does not write the Polymarket chart); Privy/injected wallet signs faucet, Combo lock, and withdraw. Phase 4 (`bagwork_markets` CLOB) is later.
+- **Parity:** `docs/product-parity.plan.md`. Phase 0–3 in the app: venue-only books; Buy/Sell on a ticket is a 1-leg vault RFQ (does not write the Polymarket chart); Privy/injected wallet signs faucet, Combo lock, and withdraw. Phase 4 (`bagwork_markets` CLOB) is later.
 - Public RPC `--use-rpc` program writes get HTTP 429. Deploy with `--use-quic`.
 - Goldsky Turbo `bagwork-solana-supabase` is configured; idle until the same program ids are on **mainnet**.
 - Keep venue data live with `npm run index`. Catalog persist of ~84 markets is ~5 min on pooled Neon (row-at-a-time upserts).
 - Do not use Goldsky Feeds `/polymarket/*` for charts or books (wallet CTF, not CLOB history).
-- Prefer this skill, `docs/totalis-parity.plan.md`, `docs/indexer.plan.md`, and the README over `PLAN.md` when they disagree.
+- Prefer this skill, `docs/product-parity.plan.md`, `docs/indexer.plan.md`, and the README over `PLAN.md` when they disagree.
 
 ## Fees and vault (do not “fix” unless asked)
 

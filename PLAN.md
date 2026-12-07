@@ -1,20 +1,20 @@
 # Bagwork rebuild plan
 
-**Current runtime (Dec 2026):** programs and test USDC are on Solana **devnet**; parlays `lock_parlay` on-chain when `apps/web/.env` has payer + mint. Singles match on **Supabase Postgres**. **Parity plan (do this next):** `docs/totalis-parity.plan.md`. Indexer: `docs/indexer.plan.md`. Goldsky Turbo YAML: `infra/goldsky/bagwork-solana-supabase.yaml` (mainnet chain ingest). Devnet chain + venue charts/books are `apps/indexer`. Handoff: `.cursor/skills/bagwork-project-state/`. DB setup: `docs/supabase-mcp-setup.md`.
+**Current runtime (Dec 2026):** programs and test USDC are on Solana **devnet**; parlays `lock_parlay` on-chain when `apps/web/.env` has payer + mint. Singles match on **Supabase Postgres**. **Parity plan (do this next):** `docs/product-parity.plan.md`. Indexer: `docs/indexer.plan.md`. Goldsky Turbo YAML: `infra/goldsky/bagwork-solana-supabase.yaml` (mainnet chain ingest). Devnet chain + venue charts/books are `apps/indexer`. Handoff: `.cursor/skills/bagwork-project-state/`. DB setup: `docs/supabase-mcp-setup.md`.
 
-Bagwork is a Solana rebuild of the public Totalis trading app: the marketing site, the markets board, single-outcome tickets, and combos. Settlement is specified as Anchor programs. The running app uses the same rules against Postgres so the interface can be traded without a validator.
+Bagwork is a Solana rebuild of the public reference trading app: the marketing site, the markets board, single-outcome tickets, and combos. Settlement is specified as Anchor programs. The running app uses the same rules against Postgres so the interface can be traded without a validator.
 
 ## What the public product is
 
-Totalis, from its docs and the app, is two products on one interface.
+The reference product, from its docs and the app, is two products on one interface.
 
 **Singles.** A HIP-4 outcome market. Each outcome has its own book. Prices are shown as a chance and as a cents price. Buy and sell, with a market ticket, quick sizes, and a path into a combo.
 
 **Combos.** Two to five outcomes, at most one from each question, one stake, one payout. A combo pays only if every leg wins. The taker requests a quote. Makers answer with a payout, not a probability. The taker takes the best. The position sits in a vault until the legs resolve, or until the taker cashes out early.
 
-On Hyperliquid, singles trade on HyperCore and combos settle in a HyperEVM vault that reads HIP-4 results. Totalis also documents a Solana parlay API over outside venues. Bagwork keeps the app and the combo rules, and puts both the book and the vault on Solana.
+On Hyperliquid, singles trade on HyperCore and combos settle in a HyperEVM vault that reads HIP-4 results. also documents a Solana parlay API over outside venues. Bagwork keeps the app and the combo rules, and puts both the book and the vault on Solana.
 
-The public order-book server (`totalistrading/order_book_server`) is a Hyperliquid L2/L4 WebSocket: snapshots, per-block diffs, price-time levels, and a bounded subscription fanout. Bagwork does not replay that node. It keeps the part the ticket needs: a price-time book, a touch, and prints.
+The public order-book server (`external Hyperliquid order-book server`) is a Hyperliquid L2/L4 WebSocket: snapshots, per-block diffs, price-time levels, and a bounded subscription fanout. Bagwork does not replay that node. It keeps the part the ticket needs: a price-time book, a touch, and prints.
 
 ## Collateral
 
@@ -70,9 +70,9 @@ Sign-in is a paper wallet. Deposit adds paper USDC and says so. There is no card
 
 - HyperCore, HyperEVM, and HIP-4 precompiles. Replaced by the two Solana programs.
 - The production RFQ websocket, API keys, and wallet session signatures. The app uses HTTP and an httpOnly session.
-- Real USDC, real teams' logo files, and the Totalis name.
+- Real USDC, real teams' logo files, .
 - Exact worst-case search past 12 open combos. The fallback is the sum.
 
 ## Sources
 
-Public docs at `https://docs.totalis.trade`, the order book server at `https://github.com/totalistrading/order_book_server`, and the product screens. The Paper design connection was unavailable, so the screens were matched from the captured product UI rather than from a design file.
+Public docs at `local Solana product docs`, the order book server at `https://github.com/external Hyperliquid order-book server`, and the product screens. The Paper design connection was unavailable, so the screens were matched from the captured product UI rather than from a design file.

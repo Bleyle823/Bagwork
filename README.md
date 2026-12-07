@@ -1,6 +1,6 @@
 # Bagwork
 
-Prediction markets and parlays on Solana. Singles use Polymarket the way Totalis uses Hyperliquid: the yes/no ticket, the book, and the price history come from Polymarket. Parlays follow the Totalis Solana workflow in [docs/parlay-workflow.md](docs/parlay-workflow.md). Kalshi is a second public catalog. Settlement is the Bagwork programs on Solana devnet, in test USDC.
+Prediction markets and parlays on Solana. Singles use Polymarket for the yes/no ticket, the book, and the price history. Parlays follow the Solana parlay workflow in [docs/parlay-workflow.md](docs/parlay-workflow.md). Kalshi is a second public catalog. Settlement is the Bagwork programs on Solana devnet, in test USDC.
 
 ![Product split](docs/diagrams/product-split.svg)
 
@@ -45,7 +45,7 @@ When both payer and mint are set, `/api/vault` returns `mode: "devnet"`. Singles
 
 Rebuild or upgrade programs on Windows with `scripts/build-and-deploy-devnet.ps1` (platform-tools v1.48, host cargo 1.100, Solana rustc 1.84, xwin + lld-link). Deploy with `--use-quic`; public RPC `--use-rpc` rate-limits. Then `node --experimental-strip-types --experimental-transform-types scripts/bootstrap-devnet.mts` from `apps/web`.
 
-Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Agent handoff: `.cursor/skills/bagwork-project-state/`. Indexer contract: [docs/indexer.plan.md](docs/indexer.plan.md).
+Do not send transactions to third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Agent handoff: `.cursor/skills/bagwork-project-state/`. Indexer contract: [docs/indexer.plan.md](docs/indexer.plan.md).
 
 ## Indexer and Goldsky
 

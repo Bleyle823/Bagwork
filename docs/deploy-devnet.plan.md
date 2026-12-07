@@ -1,6 +1,6 @@
 # Deploy Bagwork programs to Solana devnet and run on-chain e2e
 
-Cluster is **devnet**. Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. The payer secret stays in `.env` only; never print it, never commit it.
+Cluster is **devnet**. Do not send transactions to third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. The payer secret stays in `.env` only; never print it, never commit it.
 
 ## Why this order
 
@@ -19,4 +19,4 @@ Paper Neon cash stays the book. When `SOLANA_PAYER_KEY` and `NEXT_PUBLIC_USDC_MI
 
 ## Out of scope
 
-Privy embedded wallets. Singles still clear on the Neon book; `bagwork_markets` is deployed and initialized only if a cheap smoke ix is needed. No Totalis program calls.
+Privy embedded wallets. Singles still clear on the Neon book; `bagwork_markets` is deployed and initialized only if a cheap smoke ix is needed. No third-party program calls.

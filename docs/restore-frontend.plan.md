@@ -1,6 +1,6 @@
 # Restore frontend and sync Neon
 
-Frontend files are still on disk (uncommitted Totalis-clone UI). The empty board after the Neon cutover is almost certainly **no catalog in the new database**, or **listQuestions throwing and the markets page swallowing it**.
+Frontend files are still on disk (uncommitted trade UI). The empty board after the Neon cutover is almost certainly **no catalog in the new database**, or **listQuestions throwing and the markets page swallowing it**.
 
 ## Order of work
 

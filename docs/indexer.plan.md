@@ -1,12 +1,12 @@
 # Bagwork indexer plan
 
-Production-grade indexing for a Totalis-shaped trade UI, with Polymarket/Kalshi live market data and Bagwork Solana as the cash + parlay settlement layer. Supabase Postgres is the serving store. Goldsky Turbo is the mainnet chain ingest. This file is the contract; code follows it.
+Production-grade indexing for a Trade UI, with Polymarket/Kalshi live market data and Bagwork Solana as the cash + parlay settlement layer. Supabase Postgres is the serving store. Goldsky Turbo is the mainnet chain ingest. This file is the contract; code follows it.
 
-Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Do not invent 24h movers or OI.
+Do not send transactions to third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Do not invent 24h movers or OI.
 
-## 1. What Totalis actually indexes vs what Bagwork must
+## 1. What the reference API indexes vs what Bagwork must
 
-Totalis docs (`C:\Users\Omen\Desktop\docs-main\solana`) describe **four channels**, not one indexer:
+Solana parlay docs (`C:\Users\Omen\Desktop\docs-main\solana`) describe **four channels**, not one indexer:
 
 | Channel | When | Guarantee | Bagwork equivalent |
 | --- | --- | --- | --- |
@@ -15,9 +15,9 @@ Totalis docs (`C:\Users\Omen\Desktop\docs-main\solana`) describe **four channels
 | Webhooks (HMAC, retry, DLQ) | Durable post-trade | At-least-once | `chain_ops` + `chain_events` are the system of record. Webhooks are a future HTTP fan-out, not a Goldsky sink. |
 | REST reads | Any time | Current truth | Next.js reads **only Supabase public schema**. Never Goldsky, Gamma, or CLOB on the request hot path after the first paint. |
 
-Totalis REST surfaces that must stay fast from Supabase:
+Product REST surfaces that must stay fast from Supabase:
 
-| Totalis | Fields that imply stored rows | Bagwork today | Indexer target |
+| Reference | Fields that imply stored rows | Bagwork today | Indexer target |
 | --- | --- | --- | --- |
 | `GET /markets`, `GET /markets/{ticker}` | Catalog, exclusion keys, live prices, venue ids | Gamma + Kalshi poll every 60s into `questions` / `outcomes`; books stuffed in `questions.meta` JSON; history only for featured, `interval=1d`, last 48 pts | Dedicated `book_snapshots`, `venue_trades`, full `candles` with real timestamps, featured + visible markets at 1–2s |
 | `GET /v1/portfolio` | Cash, status counts, deposited USDC (not mark-to-market) | `accounts.cash_micro` + in-memory portfolio join | Keep cash as vault/book truth; add `pnl_daily` so the desk does not rescan all fills |
@@ -25,33 +25,33 @@ Totalis REST surfaces that must stay fast from Supabase:
 | `GET /v1/wallet` | `usdc_balance + vault_balance - locked_amount` | Session cash only | Same math from `accounts` + open combo locks; Goldsky token balances only on **mainnet** |
 | `GET /v1/pnl?period=1D\|1W\|1M\|ALL` | **Realized** P&L per day | Computed from fills at read time; trader chart is a running sum of buy/sell notionals | `pnl_daily` rollup from fills **and** settled combos |
 | `GET /v1/rfqs` | Status, quotes, settle tx, per-leg outcome | `quote_requests`, `quotes`, `combo_positions`, `chain_ops` | Indexer confirms signatures, crank settle, store `settle_signature` |
-| Leaderboard / social | Not in Totalis public API; UI still needs it | `rankTraders` correlated subqueries per account | `trader_stats` view + `pnl_daily`; include combo P&L |
+| Leaderboard / social | Not in public API; UI still needs it | `rankTraders` correlated subqueries per account | `trader_stats` view + `pnl_daily`; include combo P&L |
 | Tape / buys / sells | Fills | `fills` from Supabase matcher; CLOB tape not stored | `venue_trades` (Polymarket/Kalshi prints) **plus** local `fills` |
-| Charts | Totalis markets are Kalshi/Polymarket odds | Chart already time-based **if** points carry `ts`; featured history is truncated | CLOB `prices-history` + Kalshi candlesticks + WS last trade appended to the current minute |
+| Charts | venue markets are Kalshi/Polymarket odds | Chart already time-based **if** points carry `ts`; featured history is truncated | CLOB `prices-history` + Kalshi candlesticks + WS last trade appended to the current minute |
 
-Totalis does **not** run an on-chain CLOB for singles in the docs we have. Bagwork singles are Polymarket CLOB for **display** and Neon for **cash**. Indexing must therefore have two planes.
+does **not** run an on-chain CLOB for singles in the docs we have. Bagwork singles are Polymarket CLOB for **display** and Neon for **cash**. Indexing must therefore have two planes.
 
 ## 2. Two planes (this is the architecture)
 
 ```
-                    ┌─────────────────────────────────────────────────────────┐
-  Venue plane       │ Polymarket Gamma catalog                                │
-  (odds, charts,    │ Polymarket CLOB REST + WS  ──► apps/indexer ──► Neon    │
-   books, tape)     │ Kalshi trade-api REST                                   │
-                    └─────────────────────────────────────────────────────────┘
-                                         │
-                                         ▼
-                    ┌─────────────────────────────────────────────────────────┐
-                    │ Neon (serving store)                                    │
-                    │ public.*  ← Next.js, RFQ, matcher, portfolio, charts    │
-                    │ goldsky.* ← Turbo append-only (mainnet, later)          │
-                    └─────────────────────────────────────────────────────────┘
-                                         ▲
-                    ┌─────────────────────────────────────────────────────────┐
-  Chain plane       │ Devnet now: Solana RPC getSignaturesForAddress          │
-  (vault, combo,    │ Mainnet later: Goldsky Turbo solana.instructions        │
-   test USDC)       │ Both land as rows; chain_ops is the app-level log       │
-                    └─────────────────────────────────────────────────────────┘
+ ┌─────────────────────────────────────────────────────────┐
+ Venue plane │ Polymarket Gamma catalog │
+ (odds, charts, │ Polymarket CLOB REST + WS ──► apps/indexer ──► Neon │
+ books, tape) │ Kalshi trade-api REST │
+ └─────────────────────────────────────────────────────────┘
+ │
+ ▼
+ ┌─────────────────────────────────────────────────────────┐
+ │ Neon (serving store) │
+ │ public.* ← Next.js, RFQ, matcher, portfolio, charts │
+ │ goldsky.* ← Turbo append-only (mainnet, later) │
+ └─────────────────────────────────────────────────────────┘
+ ▲
+ ┌─────────────────────────────────────────────────────────┐
+ Chain plane │ Devnet now: Solana RPC getSignaturesForAddress │
+ (vault, combo, │ Mainnet later: Goldsky Turbo solana.instructions │
+ test USDC) │ Both land as rows; chain_ops is the app-level log │
+ └─────────────────────────────────────────────────────────┘
 ```
 
 **Hot path rule:** `/markets`, `/markets/[slug]`, portfolio, leaderboard, charts, order book read Supabase Postgres. The indexer writes Supabase. Goldsky never sits on a user click.
@@ -99,9 +99,9 @@ File: `infra/goldsky/bagwork-solana-supabase.yaml`
 
 - Source: `solana.instructions` `1.0.0`, no `start_block` (latest).
 - Transform SQL `WHERE program_id IN` the **deployed** ids:
-  - vault `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv`
-  - markets `GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7`
-  - combo `6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa`
+ - vault `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv`
+ - markets `GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7`
+ - combo `6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa`
 - Sink: postgres schema `goldsky`, table `solana_instructions`, `secret_name: BAGWORK_POSTGRES`, `primary_key: id`.
 - Decode: **not in v1**. Anchor IDL is not hosted at a stable URL. Store `data` (base58), `accounts`, `tx_signature`, `block_slot`, `block_timestamp`. Decode later with `_gs_decode_instruction_data(_gs_fetch_abi(url), data)` once IDL is published.
 - Validate with `goldsky turbo validate` before apply. Apply only after the Neon secret exists.
@@ -111,8 +111,8 @@ Second pipeline later: `solana.token_transfers` filtered to mainnet USDC + vault
 ### 3.4 Reconcile
 
 ```
-chain_ops.signature  ──join──  chain_events.signature     (devnet, public)
-chain_ops.signature  ──join──  goldsky.solana_instructions.tx_signature  (mainnet)
+chain_ops.signature ──join── chain_events.signature (devnet, public)
+chain_ops.signature ──join── goldsky.solana_instructions.tx_signature (mainnet)
 ```
 
 Indexer job every few seconds:
@@ -181,11 +181,11 @@ Local Bagwork prints stay in `fills` (cash that actually moved on our book). The
 | Locked parlays | `combo_positions` where status in `open,executed` | Settle crank updates status |
 | Available | cash − reserved orders − open combo user_cost | Computed at read; no extra table |
 
-Do not subtract vault `locked` on top of combo locks if they are the same USDC. Same warning as Totalis glossary.
+Do not subtract vault `locked` on top of combo locks if they are the same USDC. Same warning as parlay glossary.
 
 ### 4.6 P&L
 
-Totalis: **realized only**, daily buckets, periods 1D/1W/1M/ALL. Open marks are DIY against `/markets`.
+: **realized only**, daily buckets, periods 1D/1W/1M/ALL. Open marks are DIY against `/markets`.
 
 Bagwork UI also shows mark-to-market on the desk (positions × live tenths). Store both:
 
@@ -267,7 +267,7 @@ Respect CLOB and Kalshi public limits: concurrency 6, backoff on 429. WS reconne
 
 - Full L2 book history
 - Polymarket on-chain CTF splits/merges (Goldsky Feeds / Polygon) as Bagwork cash
-- Totalis program logs
+- third-party program logs
 - Comment threads, notifications
 - Sub-minute historical candles (impossible from CLOB REST)
 - Mainnet USDC until programs are deployed there
@@ -278,7 +278,7 @@ Respect CLOB and Kalshi public limits: concurrency 6, backoff on 429. WS reconne
 
 **Phase B:** CLOB WS in indexer; watched-outcome set from live API; on-chain settle from indexer using a small chain helper (no engine re-export).
 
-**Phase C:** `LISTEN/NOTIFY` or SSE for RFQ/position events (Totalis websocket clone); Goldsky apply on mainnet deploy; IDL decode.
+**Phase C:** `LISTEN/NOTIFY` or SSE for RFQ/position events (live websocket clone); Goldsky apply on mainnet deploy; IDL decode.
 
 **Phase D:** Materialized leaderboard, book history TTL, Feeds optional wallet widget.
 

@@ -4,18 +4,18 @@ Last verified **2 Dec 2026**. This is the handoff for a later agent. Prefer this
 
 ## What Bagwork is
 
-A **Bagwork-branded** clone of the public Totalis trade UI and Solana parlay workflow. Purple, Bagwork wordmark. Not a Totalis fork: no Totalis name in the product, no calls to their on-chain program.
+A **Bagwork-branded** clone of the public reference trade UI and Solana parlay workflow. Purple, Bagwork wordmark. Not a fork: Bagwork branding only, no calls to their on-chain program.
 
 Product split (intentional, not a bug):
 
-- **Singles** — Totalis (on Hyperliquid) uses HIP-4. Bagwork does **not** use Hyperliquid. Display = **Polymarket** (Gamma catalog + CLOB). Kalshi is an optional second catalog. Cash and matching still live on the **Supabase Postgres book**, not on `bagwork_markets` yet.
-- **Parlays** — Totalis Solana RFQ + vault. Bagwork implements the same status machine in HTTP + `bagwork_vault`: quote request → maker quotes (15s) → commit (5s) → `lock_parlay` → settle win / lose / void.
+- **Singles** — (on Hyperliquid) uses HIP-4. Bagwork does **not** use Hyperliquid. Display = **Polymarket** (Gamma catalog + CLOB). Kalshi is an optional second catalog. Cash and matching still live on the **Supabase Postgres book**, not on `bagwork_markets` yet.
+- **Parlays** — Solana parlay RFQ + vault. Bagwork implements the same status machine in HTTP + `bagwork_vault`: quote request → maker quotes (15s) → commit (5s) → `lock_parlay` → settle win / lose / void.
 
-Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.totalis.trade/` (UI only), local Totalis docs under `C:\Users\Omen\Desktop\docs-main\solana\` if present. `C:\Users\Omen\Desktop\rea-main` is the REA toolkit, not a Totalis dump. Their published program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` must never receive Bagwork transactions. REA cannot open that program as an ELF from public RPC account data.
+Sources used: public Solana parlay docs (`local Solana product docs`), `the reference trading app` (UI only), local Solana parlay docs under `C:\Users\Omen\Desktop\docs-main\solana\` if present. `C:\Users\Omen\Desktop\rea-main` is the REA toolkit, not a product bytecode dump. Their published program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` must never receive Bagwork transactions. REA cannot open that program as an ELF from public RPC account data.
 
 ## Hard constraints (do not “helpfully” violate)
 
-1. No Totalis branding in UI copy, logos, or env-facing names.
+1. Bagwork branding only in UI copy, logos, or env-facing names.
 2. No txs to `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
 3. Do not invent 24h movers or OI. Board stats come from venue catalog fields.
 4. Never print, commit, or echo `SOLANA_PAYER_KEY`, mnemonic seed phrases, or buffer-recovery phrases. `.env*` is gitignored except `.env.example`.
@@ -33,15 +33,15 @@ Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.t
 | `apps/web/packages/engine` | Matcher, combo quotes, fees (`takerFee` is **floor**) |
 | `apps/web/packages/venues` | Polymarket Gamma + Kalshi adapters and logos |
 | `apps/web/packages/sdk` | Typed ids / client helpers |
-| `apps/indexer` | Venue catalog + CLOB WS + Kalshi books + devnet RPC `chain_events` + settle crank (does not talk to Totalis) |
+| `apps/indexer` | Venue catalog + CLOB WS + Kalshi books + devnet RPC `chain_events` + settle crank (does not call third-party on-chain programs) |
 | `apps/rfq` | Quote service workspace |
 | `programs/bagwork-vault` | Gross / locked / free, faucet, lock, settle |
 | `programs/bagwork-markets` | On-chain single book (deployed, not wired as live matcher) |
 | `programs/bagwork-combo` | Worst-case combo lock vs `bagwork_markets` |
 | `migrations/` and `apps/web/migrations/` | `001` init + `002_rfq.sql` + `003_indexer.sql` (`book_snapshots`, `venue_trades`, `chain_events`, `pnl_daily`, `trader_stats`, `goldsky` schema) |
 | `infra/goldsky/` | Turbo YAML `bagwork-solana-supabase.yaml` + operator README. Mirror `pipeline.yaml` is a pointer only. |
-| `docs/indexer.plan.md` | Exhaustive Totalis-vs-Bagwork index contract (charts, books, PnL, Goldsky tandem) |
-| `docs/totalis-parity.plan.md` | HL blog vs Bagwork gap table + phased work order (display → wallet → Combo → markets) |
+| `docs/indexer.plan.md` | Exhaustive venue-vs-Bagwork index contract (charts, books, PnL, Goldsky tandem) |
+| `docs/product-parity.plan.md` | Product gap vs Bagwork gap table + phased work order (display → wallet → Combo → markets) |
 | `scripts/build-and-deploy-devnet.ps1` | **Working** Windows SBF build + QUIC deploy + bootstrap |
 | `scripts/deploy-devnet.ps1` | Older shorter script; prefer `build-and-deploy-devnet.ps1` |
 | `docs/parlay-workflow.md` | Status machine and fees |
@@ -51,7 +51,7 @@ Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.t
 
 ## Work already completed
 
-### UI (Totalis-shaped, Bagwork-branded)
+### UI (Bagwork-branded)
 
 Restored after a Neon cutover that looked like a “lost frontend” but was an empty catalog. Surfaces:
 
@@ -201,19 +201,19 @@ Do not use `--use-rpc` on `api.devnet.solana.com`.
 
 ## Still open (legitimate next work)
 
-Follow **`docs/totalis-parity.plan.md`**. Phase 0–3 are in the app. Do not start Phase 4 until a live Combo lock/settle is confirmed on explorer.
+Follow **`docs/product-parity.plan.md`**. Phase 0–3 are in the app. Do not start Phase 4 until a live Combo lock/settle is confirmed on explorer.
 
 - **Phase 4:** `bagwork_markets` live matching — deployed only; singles are view + 1-leg RFQ. No house CLOB.
 - Cash-out is a formula bid (paper) or void-unlock (chain). Not a 30s maker-only RFQ yet.
 - Goldsky Turbo `bagwork-solana-supabase` **Running** but matches nothing until programs are on **mainnet**.
-- Full Totalis-style SSE/WS for RFQ (`rfq:{id}`) is not built; live market books/tape use Supabase Realtime when env is set. Phase 5.
+- Full standard SSE/WS for RFQ (`rfq:{id}`) is not built; live market books/tape use Supabase Realtime when env is set. Phase 5.
 - Host IDL and `_gs_decode_instruction_data` on the Turbo transform (v1 stores raw `data` / `accounts`).
 - `scripts/deploy-devnet.ps1` is stale vs `build-and-deploy-devnet.ps1`.
-- `PLAN.md` still says paper-only sign-in and localnet-first; treat as historical. Prefer this file, `docs/totalis-parity.plan.md`, and `docs/indexer.plan.md`.
+- `PLAN.md` still says paper-only sign-in and localnet-first; treat as historical. Prefer this file, `docs/product-parity.plan.md`, and `docs/indexer.plan.md`.
 
 ## Do not redo
 
-- Do not clone Totalis UI from scratch or re-port Figma; the trade shell is in `apps/web/src/components/trade/`.
+- Do not clone UI from scratch or re-port Figma; the trade shell is in `apps/web/src/components/trade/`.
 - Do not reinstall Solana CLI or re-download the 537MB platform-tools archive if `rustc.exe` already exists under `.cache\solana\v1.48`.
 - Do not `solana-keygen new` for program ids.
 - Do not airdrop on public RPC (410) as the primary funding path; the payer was funded with test SOL by the user.

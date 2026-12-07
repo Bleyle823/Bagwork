@@ -1,6 +1,6 @@
 ---
-name: Bagwork Totalis rebuild
-overview: Turn bagwork into a Totalis-shaped trading app. Singles use Polymarket the way Totalis uses Hyperliquid. Parlays and settlement follow the Totalis Solana workflow recovered by REA. Charts match the Totalis graphs. Architecture is drawn in Excalidraw. The project docs are written with the Mintlify MCP. Devnet vaults settle in test USDC.
+name: Bagwork rebuild
+overview: Turn bagwork into a Bagwork trading app. Singles use Polymarket for catalog and book data. Parlays and settlement follow the Solana parlay workflow recovered by REA. Charts match the product graphs. Architecture is drawn in Excalidraw. The project docs are written with the Mintlify MCP. Devnet vaults settle in test USDC.
 todos:
   - id: monorepo
     content: Reshape bagwork into apps/web, apps/indexer, apps/rfq, packages/engine, packages/venues, packages/sdk, programs, infra/goldsky, docs
@@ -9,44 +9,44 @@ todos:
     content: Connect the Excalidraw MCP and draw the architecture scenes, then place those images in the Mintlify docs and the short READMEs
     status: completed
   - id: mintlify-docs
-    content: Write the Bagwork docs with the Mintlify MCP on a Bagwork deployment, and do not edit the Totalis docs
+    content: Write the Bagwork docs with the Mintlify MCP on a Bagwork deployment
     status: cancelled
   - id: rea-parlay
-    content: REA the public Totalis Solana program and app flow, draw that workflow in Excalidraw, write it up, then implement it in the bagwork programs
+    content: REA the public Solana parlay program and app flow, draw that workflow in Excalidraw, write it up, then implement it in the bagwork programs
     status: completed
   - id: contracts
     content: After the REA workflow is written down, implement vault, parlay, and settlement on devnet with a test USDC mint and record the program ids
     status: completed
   - id: indexer
-    content: Move Polymarket and Kalshi reads into the indexer; serve the board and SSE touches from Postgres; feed Totalis-style charts from price history
+    content: Move Polymarket and Kalshi reads into the indexer; serve the board and SSE touches from Postgres; feed charts from price history
     status: completed
   - id: privy
     content: Replace the paper session with Privy Solana embedded wallets and a one-time enable-trading signature
     status: completed
   - id: paper-ui
-    content: Click through profile, portfolio, deposit, feed, leaderboard, P&L cards, and social on Totalis, rebuild each in Paper with REA notes, then match them in apps/web
+    content: Click through profile, portfolio, deposit, feed, leaderboard, P&L cards, and social on the reference app, rebuild each in Paper with REA notes, then match them in apps/web
     status: completed
   - id: rfq
     content: Wire combo quotes, exclusion keys, 1% fees, and vault lock/settle to the devnet programs
     status: completed
   - id: verify
-    content: Browser-check profile, portfolio, deposit, feed, leaderboard, P&L cards, and social on port 3847 against the live Totalis screens, then the combo slip and ticket
+    content: Browser-check profile, portfolio, deposit, feed, leaderboard, P&L cards, and social on port 3847 against the reference screens, then the combo slip and ticket
     status: completed
 isProject: false
 ---
 
-# Bagwork as a Totalis-shaped Solana app
+# Bagwork Solana trading app
 
 ## What is already true
 
 [PLAN.md](C:\Users\Omen\Desktop\bagwork\PLAN.md) and the current app already sketch this product: a dark trading shell, a Postgres book in [src/lib/engine.ts](C:\Users\Omen\Desktop\bagwork\src\lib\engine.ts), and two Anchor programs (`bagwork_markets` `FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q`, `bagwork_combo` `2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN`) aimed at localnet. Sign-in is a paper wallet. [src/lib/venues.ts](C:\Users\Omen\Desktop\bagwork\src\lib\venues.ts) already maps Polymarket Gamma and Kalshi public markets into that book, but it fetches them inside the web process.
 
-Two products share one chrome, matching how Totalis is actually split:
+Two products share one chrome, matching the singles + combo split:
 
-- **Singles replace Hyperliquid.** Where Totalis trades a HIP-4 outcome on HyperCore (yes/no ticket, book, cents price, buy/sell, “build a combo”), Bagwork trades the same screen against **Polymarket**. The leg id is the Polymarket `condition_id` plus side. Prices, touch, and history come from Polymarket’s public client and the orderbook subgraph. The user’s cash and shares still settle in Bagwork’s Solana book with devnet test USDC. Kalshi stays a second public catalog for legs, not the single-outcome exchange.
-- **Parlays stay the Totalis Solana product.** Quote request, maker competition, commit, atomic lock of stake and maker collateral, then win / lose / void settlement. Docs give the rules (1–5 legs, no shared `exclusion_keys`, 1% taker fee on stake, odds on net stake, 1% profit fee, void returns both sides). The on-chain shape comes from REA, below. Their program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` is studied and not called.
+- **Singles replace Hyperliquid.** Where the HL reference trades a HIP-4 outcome on HyperCore (yes/no ticket, book, cents price, buy/sell, “build a combo”), Bagwork trades the same screen against **Polymarket**. The leg id is the Polymarket `condition_id` plus side. Prices, touch, and history come from Polymarket’s public client and the orderbook subgraph. The user’s cash and shares still settle in Bagwork’s Solana book with devnet test USDC. Kalshi stays a second public catalog for legs, not the single-outcome exchange.
+- **Parlays stay the Solana RFQ product.** Quote request, maker competition, commit, atomic lock of stake and maker collateral, then win / lose / void settlement. Docs give the rules (1–5 legs, no shared `exclusion_keys`, 1% taker fee on stake, odds on net stake, 1% profit fee, void returns both sides). The on-chain shape comes from REA, below. Their program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` is studied and not called.
 
-The screenshots are the consumer chrome (nav, combo slip, ticket, book, deposit, graphs). Deposit copy that says “USDC on Hyperliquid” becomes **devnet test USDC into a Bagwork vault**. The word Totalis stays off the product.
+The screenshots are the consumer chrome (nav, combo slip, ticket, book, deposit, graphs). Deposit copy that says “USDC on Hyperliquid” becomes **devnet test USDC into a Bagwork vault**. Bagwork branding only on the product.
 
 ## What we will not fork
 
@@ -56,7 +56,7 @@ Use, do not copy:
 
 - Polymarket public reads via `@polymarket/client` (`Polymarket/ts-sdk`, MIT) and the subgraphs already in [polymarket-subgraph-main](C:\Users\Omen\Desktop\polymarket-subgraph-main) (`orderbook-subgraph`, `polymarket-subgraph`) through The Graph.
 - Kalshi **public** market REST only (`https://external-api.kalshi.com` or demo). No Kalshi trading keys, no orders on Kalshi.
-- Totalis docs as the rulebook, plus the REA workflow note below. No Totalis API keys and no calls that move a Totalis vault.
+- Solana parlay docs as the rulebook, plus the REA workflow note below. No external API keys and no calls that move third-party vaults.
 
 Polymarket MCP is currently unauthenticated. If auth fails during the build, Gamma plus the subgraph is enough for singles.
 
@@ -104,7 +104,7 @@ flowchart LR
 
 Connect [Excalidraw+ MCP](https://plus.excalidraw.com/docs/mcp) at `https://api.excalidraw.com/api/v1/mcp?toolsets=drawing` before the first diagram. Cursor needs a bearer API key for that host (OAuth is not available in Cursor). If the key is missing, stop at that step and ask for it. Do not invent one. Drawing tools only: no workspace admin, no invites.
 
-These scenes are the pictures in the repo. The live trading graphs stay the Totalis charts. Excalidraw does not replace them.
+These scenes are the pictures in the repo. The live trading graphs stay the product charts. Excalidraw does not replace them.
 
 Draw with `create_diagram` or `create_mermaid_diagram`, then `check_scene_layout` and `take_screenshot`. Fix overlaps before exporting. `share_scene` with view access, and save a PNG under `docs/diagrams/` so GitHub renders it without an Excalidraw login. `docs/diagrams/README.md` lists each scene name and its share URL.
 
@@ -121,7 +121,7 @@ When a later change alters a flow, replace that diagram in place, commit the new
 
 ## Mintlify writes the docs
 
-The long-form docs are a Mintlify site, written with the Mintlify MCP. [docs-main](C:\Users\Omen\Desktop\docs-main) is the Totalis site. Do not edit it, and do not pick a deployment whose name is Totalis.
+The long-form docs are a Mintlify site, written with the Mintlify MCP. [docs-main](C:\Users\Omen\Desktop\docs-main) is an external docs tree. Do not edit it.
 
 Start with `list_deployments`. Use a deployment named for Bagwork. If none is connected, stop and ask which subdomain to use before writing pages. Do not create pages on a guessed subdomain.
 
@@ -149,9 +149,9 @@ Execution starts with REA on public artifacts only, using the REA tools and [rea
 
 Recover, in this order:
 
-1. **Public app.** On `https://app.totalis.trade/`, trace a parlay from leg pick to quote stream, commit, vault lock, and the settled position. Record the requests, status names, and which Solana instructions the wallet is asked to sign.
+1. **Public app.** On the reference trading app, trace a parlay from leg pick to quote stream, commit, vault lock, and the settled position. Record the requests, status names, and which Solana instructions the wallet is asked to sign.
 2. **Published program.** Inspect `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` and any other program the app loads beside it: instruction names, account layout, vault balances (gross / locked / free), position account, fee account, and the three settlement paths (every leg wins, any leg loses, a leg voids).
-3. **Docs check.** Diff that recovered flow against Totalis Solana docs (lifecycle, vault architecture, limits and fees). Where the chain and the docs disagree, the chain wins, and the note says so.
+3. **Docs check.** Diff that recovered flow against Solana parlay docs (lifecycle, vault architecture, limits and fees). Where the chain and the docs disagree, the chain wins, and the note says so.
 4. **Write the parlays page in Mintlify** with the status machine, the instruction sequence, and the account list Bagwork will mirror. Draw that machine in Excalidraw and put the PNG on the same page. A local `docs/parlay-workflow.md` is only the git copy of that page when the deployment is git-backed.
 
 Then implement that note:
@@ -163,7 +163,7 @@ Then implement that note:
 
 Deploy to **Solana devnet** with `~/.config/solana/id.json` (create it if missing, airdrop devnet SOL). Create a **Bagwork test USDC mint** (6 decimals) and a faucet that mints a capped amount to the connected Privy wallet. Point `Anchor.toml` `[programs.devnet]` at the deployed ids and write them into `apps/web` env. Cluster is devnet only. No mainnet. No key extraction, no use of their enclave, no auth bypass.
 
-## Graphs, matched to the Totalis screens
+## Graphs, matched to the reference screens
 
 The charts are part of the 1:1, not a generic sparkline. Paper gets a frame for each, and `apps/web` implements one chart component with those variants. Series colors, end labels, grid, and the carousel come from the live app and the attached shots.
 
@@ -191,7 +191,7 @@ Replace the paper session in [src/components/trade/state.tsx](C:\Users\Omen\Desk
 
 [starc007/ui-components](https://github.com/starc007/ui-components) (beUI, MIT) is copy-paste React, Tailwind v4, and Motion, installed with `npx shadcn@latest add @beui/<slug>` into `apps/web`. Do not clone the library repo, and do not pull casino, agent chat, React Native, or Pro blocks.
 
-Use a component only when its structure is already the Totalis control and the skin can be the Bagwork tokens (dark ground, orange primary, quiet type). Restyle the installed source. If the motion changes placement or the control would not pass a side-by-side with the screenshot, skip it and keep the plain markup.
+Use a component only when its structure is already the reference control and the skin can be the Bagwork tokens (dark ground, orange primary, quiet type). Restyle the installed source. If the motion changes placement or the control would not pass a side-by-side with the screenshot, skip it and keep the plain markup.
 
 Fits:
 
@@ -209,7 +209,7 @@ Skip metallic, magnetic, and expanding-arrow buttons. The orange Deposit pill is
 
 ## Profile, portfolio, deposit, feed, leaderboard, P&L, and social
 
-These seven are matched on their own, before the rest of the chrome is treated as done. Bagwork’s current portfolio is a three-stat page and its social page is a weekly list plus a tape. Both are replaced. The live app at `https://app.totalis.trade/` is the reference. For each surface, in this order, and only then the code:
+These seven are matched on their own, before the rest of the chrome is treated as done. Bagwork’s current portfolio is a three-stat page and its social page is a weekly list plus a tape. Both are replaced. The reference trading app is the UX benchmark. For each surface, in this order, and only then the code:
 
 1. Click through it on the live site. Capture the empty state and a populated state, and every tab that surface has.
 2. REA the public page for that route. Record the DOM regions, the request that fills the card, and the series shape for any chart. Public frontend only. No auth bypass.
@@ -219,7 +219,7 @@ These seven are matched on their own, before the rest of the chrome is treated a
 What “matched” means for each:
 
 - **Portfolio.** Two cards on one row. Left card: “Portfolio”, the large cash figure, Cash and Positions underneath, an orange Deposit pill and a gray Withdraw pill. Right card: Profit/Loss, the range tabs `1D` `1W` `1M` `ALL`, the large figure, the period caption, and the green hairline chart. Under the cards: Positions, Orders, History, Rewards with the active tab underlined, and Open / Closed on the right. Empty positions sit in the middle of the page: the orange mark, “No open positions”, the one-line explanation, and “Browse markets”. The dotted footer sits at the bottom.
-- **Deposit.** The modal over the portfolio, not a separate page. Title, close control, Crypto and Card or bank tabs. The Crypto tab keeps Totalis’s row layout (icon, title, subtitle, address pill with copy, fee line, then the chain, wallet, and exchange rows with chevrons). The copy says Solana devnet test USDC, not Hyperliquid. Card or bank is present and styled the same way, and it does not charge a card. It points at the devnet faucet.
+- **Deposit.** The modal over the portfolio, not a separate page. Title, close control, Crypto and Card or bank tabs. The Crypto tab keeps the reference row layout (icon, title, subtitle, address pill with copy, fee line, then the chain, wallet, and exchange rows with chevrons). The copy says Solana devnet test USDC, not Hyperliquid. Card or bank is present and styled the same way, and it does not charge a card. It points at the devnet faucet.
 - **P&L cards and charts.** The portfolio Profit/Loss card, the green and red figures on feed rows, and the position popover (large figure, “held as it settled”, the teal step line, trade markers, time axis, percent rail, range menu). Same chart component as the graphs section, skinned per surface. A flat line still draws the axes when there are no fills.
 - **Social and feed.** The Social destination is a feed of people, not a two-column leaderboard. Each row is avatar, name, what they did, when, the market, the outcome marks, and the P&L flush right. Clicking a row opens the position popover. Click every tab the live Social page has and match those too.
 - **Profile.** Click the avatar and the name on a feed row and follow whichever surface opens, popover or page. Match the header (avatar, name, Follow, close), the position summary, and the P&L chart. Follow changes state on click and does not navigate away.
@@ -244,9 +244,9 @@ Do not overlap writes. Two agents never edit the same file. Paper is one canvas,
 **Wave A, read only, in parallel.**
 
 - Parlay agent. REA the public app flow and program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Return the status machine, instruction sequence, and account list. It does not edit programs.
-- Surfaces agent. Click profile, portfolio, deposit, feed, leaderboard, P&L, and social on `https://app.totalis.trade/`, empty and filled. REA each public view. Return a note per surface: regions, requests, chart series, and screenshot paths.
+- Surfaces agent. Click profile, portfolio, deposit, feed, leaderboard, P&L, and social on the reference app, empty and filled. REA each public view. Return a note per surface: regions, requests, chart series, and screenshot paths.
 - Venues agent. Confirm the Polymarket public client and the subgraph entities for price history, and the Kalshi public market fields. Return the adapter shapes. No orders on either venue.
-- Docs agent. `list_deployments` and `read_skill` for Mintlify. Return the Bagwork subdomain, or say that none is connected. Do not write pages, and do not open the Totalis deployment.
+- Docs agent. `list_deployments` and `read_skill` for Mintlify. Return the Bagwork subdomain, or say that none is connected.
 
 The parent writes `docs/parlay-workflow.md` from the parlay report before Wave B starts. Contracts do not start on a guessed workflow.
 
@@ -255,14 +255,14 @@ The parent writes `docs/parlay-workflow.md` from the parlay report before Wave B
 - Programs agent. `programs/` only. Implement the recovered vault, parlay, and match crank. Deploy to devnet. Return the program ids and the test USDC mint.
 - Indexer agent. `apps/indexer` and `packages/venues` only. Polymarket and Kalshi reads, Postgres, SSE. It consumes the venues report.
 - Diagrams agent. Excalidraw only. One scene per flow in the Excalidraw section. Return PNG paths and share URLs. It draws the parlay scene from the workflow note, not from memory.
-- Chart spike. One `best-of-n-runner` in its own worktree, and only for the chart component: beUI `line-chart` skinned to the Totalis step line, versus a small custom chart. The parent keeps the one that can draw the end pill, the dotted grid, and the percent rail, and discards the other branch.
+- Chart spike. One `best-of-n-runner` in its own worktree, and only for the chart component: beUI `line-chart` skinned to the step line, versus a small custom chart. The parent keeps the one that can draw the end pill, the dotted grid, and the percent rail, and discards the other branch.
 
 **Wave C, after the programs ids and the surface notes exist.**
 
 - One Paper agent, surfaces in order: portfolio, deposit, P&L cards, social feed, profile, leaderboard, then combo, ticket, book, and the market grid. It returns JSX and computed styles per frame.
 - As each frame is accepted, a web agent implements only that surface under `apps/web`. The next frame can be drawn while the previous one is being coded, as long as they do not touch the same components.
 - Privy and the deposit action wait until the programs agent has returned the vault id and the mint. The deposit layout does not wait. It can be built against a stub and wired when the ids land.
-- Mintlify agent. Writes the pages in the Mintlify section, uploads the diagram PNGs, and publishes. It starts once the diagrams agent has the images and the programs agent has the ids. It does not edit Totalis.
+- Mintlify agent. Writes the pages in the Mintlify section, uploads the diagram PNGs, and publishes. It starts once the diagrams agent has the images and the programs agent has the ids.
 
 The parent runs the engine tests, the devnet smoke check, and the browser pass. A subagent report that lacks file paths or program ids is redone before the next wave uses it.
 

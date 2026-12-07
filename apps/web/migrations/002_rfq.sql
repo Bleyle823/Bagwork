@@ -1,4 +1,4 @@
--- Totalis-shaped quote requests, quotes, and on-chain operation log.
+-- RFQ quote requests, quotes, and on-chain operation log.
 
 CREATE TABLE IF NOT EXISTS quote_requests (
   id uuid PRIMARY KEY,
