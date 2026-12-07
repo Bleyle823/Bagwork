@@ -44,11 +44,12 @@ export function HeroArt({ cards: initial = [] }: { cards?: FeaturedCard[] }) {
             animate={{ opacity: 1, y: 0, rotateX: 0 }}
             transition={{ delay: index * 0.12, type: "spring", stiffness: 120, damping: 18 }}
             whileHover={{ y: -10, scale: 1.02 }}
-            className="absolute left-6 right-6 h-[132px] overflow-hidden rounded-2xl border border-white/10 px-5 py-4 text-white shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
+            className="absolute left-6 right-6 h-[132px] overflow-hidden rounded-2xl border border-line px-5 py-4 shadow-[0_16px_40px_rgba(0,0,0,0.12)]"
             style={{
               bottom: 36 + index * 36,
               transform: `translateZ(${index * 24}px)`,
-              background: index < 2 ? "linear-gradient(180deg,#9b8cff,#7c6bff)" : "#16161a",
+              background: index < 2 ? "linear-gradient(180deg,#9b8cff,#7c6bff)" : "var(--card)",
+              color: index < 2 ? "#ffffff" : "var(--ink)",
             }}
           >
             <Link href={card.slug.startsWith("/") ? card.slug : `/markets/${card.slug}`} className="block h-full">
@@ -85,7 +86,7 @@ export function HeroArt({ cards: initial = [] }: { cards?: FeaturedCard[] }) {
                   </svg>
                 ) : null}
               </div>
-              <p className="mt-1 truncate text-xs text-white/70">{card.title}</p>
+              <p className="mt-1 truncate text-xs opacity-70">{card.title}</p>
             </Link>
           </motion.div>
         ))}
@@ -137,7 +138,7 @@ export function TileField({ cards: initial = [] }: { cards?: FeaturedCard[] }) {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: index * 0.05 }}
               whileHover={{ scale: 1.08, zIndex: 2 }}
-              className={`flex h-24 w-24 flex-col justify-between rounded-2xl border border-white/10 p-3 text-sm ${index === 2 || index === 5 || index === 7 ? "bg-[#7c6bff] text-white" : "bg-[#16161a]"}`}
+              className={`flex h-24 w-24 flex-col justify-between rounded-2xl border border-line p-3 text-sm ${index === 2 || index === 5 || index === 7 ? "bg-[#7c6bff] text-white" : "bg-card"}`}
             >
               <span className="flex items-center gap-1 truncate text-xs opacity-80">
                 {tile.imageUrl ? (
