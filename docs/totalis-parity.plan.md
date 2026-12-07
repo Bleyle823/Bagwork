@@ -416,7 +416,7 @@ Until makers quote this book it will be empty. That is correct. Do not refill it
 | Test USDC + faucet PDA | `7bEkF8uXGTsS6HHHymVqefvMNMcSuvcf4T6hgXUWQiFN` | Faucet to **user** vault, not payer. |
 | RFQ tables | `quote_requests`, `quotes`, `combo_positions`, `chain_ops` | Fix signers and status; don’t new schema unless cash-out needs a table. |
 | Indexer + Neon 003 | `book_snapshots`, `venue_trades`, `candles`, `chain_events`, `pnl_daily`, `trader_stats` | Phase 1 finishes this. |
-| Goldsky Turbo `bagwork-solana-neon` | Running, mainnet instructions | Idle until mainnet deploy. |
+| Goldsky Turbo `bagwork-solana-supabase` | mainnet instructions | Idle until mainnet deploy. |
 | Fee helpers | `takerFee` / `profitFee` floor | Keep 1%+1% unless a later fee-config task. |
 | Collateral worst-case | `bagwork_combo` + `src/lib/collateral.ts` | Use in Phase 3 maker lock amount. |
 

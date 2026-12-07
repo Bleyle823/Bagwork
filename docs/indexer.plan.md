@@ -1,6 +1,6 @@
 # Bagwork indexer plan
 
-Production-grade indexing for a Totalis-shaped trade UI, with Polymarket/Kalshi live market data and Bagwork Solana as the cash + parlay settlement layer. Neon is the serving store. Goldsky Turbo is the mainnet chain ingest. This file is the contract; code follows it.
+Production-grade indexing for a Totalis-shaped trade UI, with Polymarket/Kalshi live market data and Bagwork Solana as the cash + parlay settlement layer. Supabase Postgres is the serving store. Goldsky Turbo is the mainnet chain ingest. This file is the contract; code follows it.
 
 Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Do not invent 24h movers or OI.
 
@@ -13,9 +13,9 @@ Totalis docs (`C:\Users\Omen\Desktop\docs-main\solana`) describe **four channels
 | SSE quote streams | Pre-commit pricing | Live only, `last_event_id` resume | In-process RFQ poll + `quote_requests` / `quotes` in Neon. Not Goldsky. |
 | WebSocket `rfq:{id}`, `mm:quotes:{mm}` | Post-commit lifecycle | Live only, no replay | Later: `LISTEN/NOTIFY` or SSE on `combo_positions` / `chain_ops`. Indexer writes the rows the socket would push. |
 | Webhooks (HMAC, retry, DLQ) | Durable post-trade | At-least-once | `chain_ops` + `chain_events` are the system of record. Webhooks are a future HTTP fan-out, not a Goldsky sink. |
-| REST reads | Any time | Current truth | Next.js reads **only Neon public schema**. Never Goldsky, Gamma, or CLOB on the request hot path after the first paint. |
+| REST reads | Any time | Current truth | Next.js reads **only Supabase public schema**. Never Goldsky, Gamma, or CLOB on the request hot path after the first paint. |
 
-Totalis REST surfaces that must stay fast from Neon:
+Totalis REST surfaces that must stay fast from Supabase:
 
 | Totalis | Fields that imply stored rows | Bagwork today | Indexer target |
 | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Totalis REST surfaces that must stay fast from Neon:
 | `GET /v1/pnl?period=1D\|1W\|1M\|ALL` | **Realized** P&L per day | Computed from fills at read time; trader chart is a running sum of buy/sell notionals | `pnl_daily` rollup from fills **and** settled combos |
 | `GET /v1/rfqs` | Status, quotes, settle tx, per-leg outcome | `quote_requests`, `quotes`, `combo_positions`, `chain_ops` | Indexer confirms signatures, crank settle, store `settle_signature` |
 | Leaderboard / social | Not in Totalis public API; UI still needs it | `rankTraders` correlated subqueries per account | `trader_stats` view + `pnl_daily`; include combo P&L |
-| Tape / buys / sells | Fills | `fills` from Neon matcher; CLOB tape not stored | `venue_trades` (Polymarket/Kalshi prints) **plus** local `fills` |
+| Tape / buys / sells | Fills | `fills` from Supabase matcher; CLOB tape not stored | `venue_trades` (Polymarket/Kalshi prints) **plus** local `fills` |
 | Charts | Totalis markets are Kalshi/Polymarket odds | Chart already time-based **if** points carry `ts`; featured history is truncated | CLOB `prices-history` + Kalshi candlesticks + WS last trade appended to the current minute |
 
 Totalis does **not** run an on-chain CLOB for singles in the docs we have. Bagwork singles are Polymarket CLOB for **display** and Neon for **cash**. Indexing must therefore have two planes.
@@ -54,11 +54,11 @@ Totalis does **not** run an on-chain CLOB for singles in the docs we have. Bagwo
                     └─────────────────────────────────────────────────────────┘
 ```
 
-**Hot path rule:** `/markets`, `/markets/[slug]`, portfolio, leaderboard, charts, order book read Neon. The indexer writes Neon. Goldsky never sits on a user click.
+**Hot path rule:** `/markets`, `/markets/[slug]`, portfolio, leaderboard, charts, order book read Supabase Postgres. The indexer writes Supabase. Goldsky never sits on a user click.
 
 **Goldsky Feeds** (`/polymarket/activity|positions|balances`) answers one **wallet** on Polygon CTF. It is not a market-data firehose and it is not Bagwork vault state. Do not use Feeds for charts, books, or leaderboard. Optional later: a trader’s external Polymarket PnL widget.
 
-## 3. Goldsky + Neon tandem
+## 3. Goldsky + Supabase tandem
 
 ### 3.1 What Goldsky can and cannot do here
 
@@ -74,20 +74,20 @@ So:
 | Cluster | Chain ingest | Why |
 | --- | --- | --- |
 | **devnet (now)** | `apps/indexer` RPC poller → `public.chain_events` | Goldsky has no devnet Solana dataset |
-| **mainnet (later)** | Goldsky Turbo `solana.instructions` filtered to the three program ids → `goldsky.solana_instructions` | Same Neon, different schema; a small reconcile job copies confirmed signatures onto `chain_ops` |
+| **mainnet (later)** | Goldsky Turbo `solana.instructions` filtered to the three program ids → `goldsky.solana_instructions` | Same Supabase, different schema; a small reconcile job copies confirmed signatures onto `chain_ops` |
 
-Deploying the Turbo pipeline today is still correct: it idles until those program ids exist on mainnet, validates credentials, and proves the sink. Do **not** set `start_block` to genesis. Omit `start_block` (latest slot) so we do not backfill all of Solana into Neon.
+Deploying the Turbo pipeline today is still correct: it idles until those program ids exist on mainnet, validates credentials, and proves the sink. Do **not** set `start_block` to genesis. Omit `start_block` (latest slot) so we do not backfill all of Solana into Supabase.
 
-### 3.2 Connection split (Neon)
+### 3.2 Connection split (Supabase)
 
-| Client | Neon host | Why |
+| Client | Supabase host | Why |
 | --- | --- | --- |
 | Next.js (`apps/web`) | **Pooled** (`-pooler`) `DATABASE_URL` | Short queries, serverless-ish |
 | `apps/indexer` | Pooled is fine for upserts; prefer direct if the worker holds a session | Long-lived process |
-| **Goldsky postgres sink** | **Direct** host (strip `-pooler`) as Goldsky secret `BAGWORK_NEON` | JDBC sink, session state, COPY-like writes. Migrations also use direct. |
+| **Goldsky postgres sink** | **Direct** host (strip `-pooler`) as Goldsky secret `BAGWORK_POSTGRES` | JDBC sink, session state, COPY-like writes. Migrations also use direct. |
 | Schema changes | Direct | `003_indexer.sql` |
 
-Secret format (never print): JDBC JSON `type=jdbc`, `protocol=postgres`, host/port/database/user/password, SSL on. Name: `BAGWORK_NEON`.
+Secret format (never print): JDBC JSON `type=jdbc`, `protocol=postgres`, host/port/database/user/password, SSL on. Name: `BAGWORK_POSTGRES`.
 
 Goldsky creates sink tables if missing. We still create `goldsky` schema in `003` so grants and search_path are explicit. Do not let Turbo write into `public`.
 
@@ -95,14 +95,14 @@ Free-tier 512 MB sinks are forbidden for full-history Solana. This pipeline is l
 
 ### 3.3 Turbo pipeline (mainnet)
 
-File: `infra/goldsky/bagwork-solana-neon.yaml`
+File: `infra/goldsky/bagwork-solana-supabase.yaml`
 
 - Source: `solana.instructions` `1.0.0`, no `start_block` (latest).
 - Transform SQL `WHERE program_id IN` the **deployed** ids:
   - vault `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv`
   - markets `GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7`
   - combo `6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa`
-- Sink: postgres schema `goldsky`, table `solana_instructions`, `secret_name: BAGWORK_NEON`, `primary_key: id`.
+- Sink: postgres schema `goldsky`, table `solana_instructions`, `secret_name: BAGWORK_POSTGRES`, `primary_key: id`.
 - Decode: **not in v1**. Anchor IDL is not hosted at a stable URL. Store `data` (base58), `accounts`, `tx_signature`, `block_slot`, `block_timestamp`. Decode later with `_gs_decode_instruction_data(_gs_fetch_abi(url), data)` once IDL is published.
 - Validate with `goldsky turbo validate` before apply. Apply only after the Neon secret exists.
 
@@ -288,7 +288,7 @@ Respect CLOB and Kalshi public limits: concurrency 6, backoff on 429. WS reconne
 | --- | --- |
 | `docs/indexer.plan.md` | This plan |
 | `migrations/003_indexer.sql` | Neon schema |
-| `infra/goldsky/bagwork-solana-neon.yaml` | Turbo pipeline |
+| `infra/goldsky/bagwork-solana-supabase.yaml` | Turbo pipeline |
 | `infra/goldsky/pipeline.yaml` | Corrected program ids + pointer to Turbo |
 | `infra/goldsky/README.md` | Operator notes |
 | `apps/indexer/src/*` | Venue + chain workers |

@@ -1,6 +1,6 @@
 # Bagwork rebuild plan
 
-**Current runtime (Dec 2026):** programs and test USDC are on Solana **devnet**; parlays `lock_parlay` on-chain when `apps/web/.env` has payer + mint. Singles still match on Neon. **Parity plan (do this next):** `docs/totalis-parity.plan.md`. Indexer: `docs/indexer.plan.md`. Goldsky Turbo YAML: `infra/goldsky/bagwork-solana-neon.yaml` (mainnet chain ingest). Devnet chain + venue charts/books are `apps/indexer`. Handoff: `.cursor/skills/bagwork-project-state/`.
+**Current runtime (Dec 2026):** programs and test USDC are on Solana **devnet**; parlays `lock_parlay` on-chain when `apps/web/.env` has payer + mint. Singles match on **Supabase Postgres**. **Parity plan (do this next):** `docs/totalis-parity.plan.md`. Indexer: `docs/indexer.plan.md`. Goldsky Turbo YAML: `infra/goldsky/bagwork-solana-supabase.yaml` (mainnet chain ingest). Devnet chain + venue charts/books are `apps/indexer`. Handoff: `.cursor/skills/bagwork-project-state/`. DB setup: `docs/supabase-mcp-setup.md`.
 
 Bagwork is a Solana rebuild of the public Totalis trading app: the marketing site, the markets board, single-outcome tickets, and combos. Settlement is specified as Anchor programs. The running app uses the same rules against Postgres so the interface can be traded without a validator.
 
@@ -44,7 +44,7 @@ Deploy target is Solana localnet, then devnet. The program ids above are the one
 
 ## The running book
 
-Postgres (Neon in development, and the hosted app database when Cursor injects `DATABASE_URL`) stores questions, outcomes, candles, the house inventory, user shares, resting orders, fills, combos, sessions, and the weekly board.
+Postgres on **Supabase** (pooled `DATABASE_URL` in `apps/web/.env`, or local PGlite when empty) stores questions, outcomes, candles, the house inventory, user shares, resting orders, fills, combos, sessions, and the weekly board.
 
 `src/lib/engine.ts` is the live matcher:
 
