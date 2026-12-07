@@ -10,7 +10,7 @@ export function ShareButton() {
     <button
       type="button"
       aria-label="Share"
-      className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2 text-sm text-[#9a9aa6] hover:bg-white/5"
+      className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2 text-sm text-faint hover:bg-wash"
       onClick={() => navigator.clipboard.writeText(window.location.href).catch(() => undefined)}
     >
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>

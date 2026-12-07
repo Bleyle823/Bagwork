@@ -65,27 +65,27 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-24" role="dialog" aria-label="Deposit">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#2a2a2e] p-5 text-[#f4f4f5] shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-line bg-[#2a2a2e] p-5 text-ink shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-semibold">Deposit</h2>
-          <button type="button" onClick={onClose} className="text-[#c8c8d0]" aria-label="Close">
+          <button type="button" onClick={onClose} className="text-muted" aria-label="Close">
             ×
           </button>
         </div>
         <div className="mt-4 flex gap-6 text-sm">
-          <button type="button" className={tab === "crypto" ? "border-b-2 border-white pb-2" : "pb-2 text-[#9a9aa6]"} onClick={() => setTab("crypto")}>
+          <button type="button" className={tab === "crypto" ? "border-b-2 border-ink pb-2" : "pb-2 text-faint"} onClick={() => setTab("crypto")}>
             Crypto
           </button>
-          <button type="button" className={tab === "card" ? "border-b-2 border-white pb-2" : "pb-2 text-[#9a9aa6]"} onClick={() => setTab("card")}>
+          <button type="button" className={tab === "card" ? "border-b-2 border-ink pb-2" : "pb-2 text-faint"} onClick={() => setTab("card")}>
             Card or bank
           </button>
         </div>
         {tab === "crypto" ? (
           <div className="mt-4 space-y-3">
-            <div className="rounded-2xl bg-black/25 p-3">
+            <div className="rounded-2xl bg-surface p-3">
               <p className="font-medium">{CHAINS[0].title}</p>
-              <p className="text-sm text-[#9a9aa6]">{CHAINS[0].detail}</p>
-              <div className="mt-3 flex items-center justify-between rounded-xl bg-[#1a1a1e] px-3 py-2 text-sm">
+              <p className="text-sm text-faint">{CHAINS[0].detail}</p>
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-card px-3 py-2 text-sm">
                 <span className="font-mono text-xs">{process.env.NEXT_PUBLIC_USDC_MINT || "Mint address appears after the devnet deploy"}</span>
                 <button
                   type="button"
@@ -99,7 +99,7 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose: () =>
                   {copied ? "Copied" : "Copy"}
                 </button>
               </div>
-              <p className="mt-2 text-xs text-[#9a9aa6]">Mints Bagwork test USDC into your vault. Sign in funds you automatically when the balance is low.</p>
+              <p className="mt-2 text-xs text-faint">Mints Bagwork test USDC into your vault. Sign in funds you automatically when the balance is low.</p>
               <div className="mt-3 flex gap-2">
                 {[25, 100, 1000].map((value) => (
                   <button key={value} type="button" disabled={busy} onClick={() => faucet(value)} className="rounded-full bg-[#7c6bff] px-3 py-1 text-sm text-white disabled:opacity-60">
@@ -112,21 +112,21 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose: () =>
               <div key={row.title} className="flex items-center justify-between rounded-2xl bg-black/20 px-3 py-3">
                 <span>
                   <span className="block font-medium">{row.title}</span>
-                  <span className="text-sm text-[#9a9aa6]">{row.detail}</span>
+                  <span className="text-sm text-faint">{row.detail}</span>
                 </span>
-                <span className="text-[#9a9aa6]">›</span>
+                <span className="text-faint">›</span>
               </div>
             ))}
           </div>
         ) : (
-          <div className="mt-6 space-y-3 text-sm text-[#c8c8d0]">
+          <div className="mt-6 space-y-3 text-sm text-muted">
             <p>Card and bank deposits are not enabled. Sign in mints Bagwork test USDC on Solana devnet. These buttons mint more of the same token.</p>
             <button type="button" disabled={busy} onClick={() => faucet(100)} className="w-full rounded-xl bg-[#7c6bff] py-3 font-medium text-white disabled:opacity-60">
               {busy ? "Minting…" : "Mint $100 test USDC"}
             </button>
           </div>
         )}
-        {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
+        {message ? <p className="mt-3 text-sm text-muted">{message}</p> : null}
         {explorer ? (
           <a href={explorer} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-[#c4b6ff]">
             View on Solana explorer

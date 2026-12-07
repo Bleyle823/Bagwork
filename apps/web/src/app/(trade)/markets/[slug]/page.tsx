@@ -56,12 +56,12 @@ export default async function MarketPage({
   return (
     <div className="mx-auto grid max-w-[1180px] gap-6 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
-        <div className="flex items-center gap-2 text-sm text-[#9a9aa6]">
-          <Link href={`/${question.category}`} className="capitalize hover:text-white">
+        <div className="flex items-center gap-2 text-sm text-faint">
+          <Link href={`/${question.category}`} className="capitalize hover:text-ink">
             {question.category}
           </Link>
           <span>›</span>
-          <Link href={`/${question.category}`} className="hover:text-white">
+          <Link href={`/${question.category}`} className="hover:text-ink">
             {question.subcategory}
           </Link>
           <span className="ml-auto">
@@ -69,7 +69,7 @@ export default async function MarketPage({
           </span>
         </div>
         <div className="mt-3 flex items-center gap-3">
-          <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
+          <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#e4e4e8" image={question.imageUrl} />
           {question.live ? (
             <div className="flex flex-wrap items-end gap-6">
               <Score name={question.outcomes[0]?.name} badge={question.outcomes[0]?.badge} color={question.outcomes[0]?.color} image={question.outcomes[0]?.imageUrl} score={question.live.leftScore} chance={question.outcomes[0]?.priceTenths ?? 0} />
@@ -77,7 +77,7 @@ export default async function MarketPage({
                 <p className="text-xs text-[#ff6b6b]">Live {question.live.period} {question.live.clock}</p>
                 <p className="text-4xl font-semibold tracking-tight">
                   {question.live.leftScore}
-                  <span className="px-3 text-[#8d8d98]">–</span>
+                  <span className="px-3 text-faint">–</span>
                   {question.live.rightScore}
                 </p>
               </div>
@@ -87,8 +87,8 @@ export default async function MarketPage({
             <h1 className="text-[32px] font-semibold tracking-tight">{question.title}</h1>
           )}
         </div>
-        {question.rewards ? <p className="mt-2 inline-flex rounded-full bg-[#1c1c20] px-2 py-1 text-xs text-[#d7d7de]">Rewards</p> : null}
-        {question.live ? <p className="mt-2 text-sm text-[#9a9aa6]">{question.live.note}</p> : null}
+        {question.rewards ? <p className="mt-2 inline-flex rounded-full bg-card px-2 py-1 text-xs text-muted">Rewards</p> : null}
+        {question.live ? <p className="mt-2 text-sm text-faint">{question.live.note}</p> : null}
         <MarketLive
           slug={question.slug}
           series={series}
@@ -112,7 +112,7 @@ export default async function MarketPage({
               const price = snapshots[outcome.id]?.mid ?? outcome.priceTenths;
               const noPrice = Math.min(999, Math.max(1, 1000 - price));
               return (
-                <li key={outcome.id} className="flex items-center gap-3 border-b border-white/[0.06] py-3">
+                <li key={outcome.id} className="flex items-center gap-3 border-b border-line py-3">
                   <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                   <span className="min-w-0 flex-1 font-medium">{outcome.name}</span>
                   <span className="w-12 text-right text-lg font-semibold">{formatPct(price)}</span>
@@ -134,18 +134,18 @@ export default async function MarketPage({
           </ul>
         </MarketLive>
         <div className="mt-6 flex gap-4 text-sm">
-          <Link href={`/markets/${question.slug}`} className={tab === "comments" ? "border-b-2 border-white pb-1" : "text-[#9a9aa6]"}>
+          <Link href={`/markets/${question.slug}`} className={tab === "comments" ? "border-b-2 border-ink pb-1" : "text-faint"}>
             Comments
           </Link>
-          <Link href={`/markets/${question.slug}?tab=rules`} className={tab === "rules" ? "border-b-2 border-white pb-1" : "text-[#9a9aa6]"}>
+          <Link href={`/markets/${question.slug}?tab=rules`} className={tab === "rules" ? "border-b-2 border-ink pb-1" : "text-faint"}>
             Rules
           </Link>
         </div>
         {tab === "rules" ? (
-          <p className="mt-4 text-sm text-[#c8c8d0]">{question.blurb ?? "This market settles on the outcome named in the title."}</p>
+          <p className="mt-4 text-sm text-muted">{question.blurb ?? "This market settles on the outcome named in the title."}</p>
         ) : (
           <ul className="mt-2 divide-y divide-white/[0.06] text-sm">
-            {tape.length === 0 ? <li className="py-3 text-[#8d8d98]">No comments yet. Recent trades show up here.</li> : null}
+            {tape.length === 0 ? <li className="py-3 text-faint">No comments yet. Recent trades show up here.</li> : null}
             {tape.map((fill) => (
               <li key={fill.id} className="flex justify-between py-2">
                 <span>
@@ -172,7 +172,7 @@ function Score({ name, badge, color, image, score, chance }: { name?: string; ba
         {name}
       </div>
       <p className="text-4xl font-semibold">{score}</p>
-      <p className="text-sm text-[#9a9aa6]">{formatPct(chance)}</p>
+      <p className="text-sm text-faint">{formatPct(chance)}</p>
     </div>
   );
 }

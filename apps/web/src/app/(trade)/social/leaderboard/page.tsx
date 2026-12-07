@@ -20,17 +20,17 @@ export default async function LeaderboardPage() {
     <div className="mx-auto max-w-3xl px-4 py-6">
       <SocialNav section="leaderboard" />
       <ol className="mt-2">
-        {ranked.length === 0 ? <li className="py-8 text-sm text-[#8d8d98]">No ranked traders yet. A paper trade puts a name on the board.</li> : null}
+        {ranked.length === 0 ? <li className="py-8 text-sm text-faint">No ranked traders yet. A paper trade puts a name on the board.</li> : null}
         {ranked.map((leader, index) => (
-          <li key={leader.name} className="flex items-center gap-3 border-b border-white/5 py-3">
-            <span className="w-8 text-sm text-[#8d8d98]">{index + 1}</span>
-            <Link href={`/traders/${encodeURIComponent(leader.name)}`} className="grid h-9 w-9 place-items-center rounded-full bg-[#2a2a30] text-xs">
+          <li key={leader.name} className="flex items-center gap-3 border-b border-ink/5 py-3">
+            <span className="w-8 text-sm text-faint">{index + 1}</span>
+            <Link href={`/traders/${encodeURIComponent(leader.name)}`} className="grid h-9 w-9 place-items-center rounded-full bg-surface text-xs">
               {leader.name.slice(0, 2).toUpperCase()}
             </Link>
             <Link href={`/traders/${encodeURIComponent(leader.name)}`} className="min-w-0 flex-1 text-sm font-medium">
               {leader.name}
             </Link>
-            <span className="w-20 text-right text-xs text-[#8d8d98]">{formatVol(leader.volumeMicro)}</span>
+            <span className="w-20 text-right text-xs text-faint">{formatVol(leader.volumeMicro)}</span>
             <span className={`w-24 text-right text-sm ${leader.pnlMicro < 0 ? "text-[#ff8d97]" : "text-[#8ee0b0]"}`}>
               {leader.pnlMicro >= 0 ? "+" : ""}
               {formatUsd(leader.pnlMicro)}

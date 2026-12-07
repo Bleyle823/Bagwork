@@ -138,15 +138,15 @@ export function MarketLive({
       <div className="relative mt-4 h-[300px]">
         <ChanceChart key={slug} series={chart} height={280} loading={fetchingChart || loadingHistory} />
       </div>
-      <div className="mt-1 flex items-center justify-between text-xs text-[#8d8d98]">
+      <div className="mt-1 flex items-center justify-between text-xs text-faint">
         <span className="inline-flex items-center gap-2">
-          <span className="inline-flex rounded-md bg-[#222228] p-0.5">
+          <span className="inline-flex rounded-md bg-surface p-0.5">
             {RANGES.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setRange(item.id)}
-                className={`rounded px-2 py-1 ${range === item.id ? "bg-[#2f2f36] text-white" : "text-[#8d8d98]"}`}
+                className={`rounded px-2 py-1 ${range === item.id ? "bg-ink text-bg" : "text-faint"}`}
               >
                 {item.label}
               </button>

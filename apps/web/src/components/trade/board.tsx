@@ -25,9 +25,9 @@ export function MarketCard({ question }: { question: QuestionView }) {
   const rows = cardOutcomes(question);
   const match = question.kind === "match";
   return (
-    <article className="rounded-2xl bg-[#272727] p-3.5">
+    <article className="rounded-2xl bg-card p-3.5">
       <Link href={`/markets/${question.slug}`} className="mb-3 flex gap-2">
-        <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
+        <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#e4e4e8" image={question.imageUrl} />
         <h3 className="text-sm font-medium leading-5">{question.title}</h3>
       </Link>
       <div className="space-y-1.5">
@@ -36,7 +36,7 @@ export function MarketCard({ question }: { question: QuestionView }) {
             <Link
               key={outcome.id}
               href={`/markets/${question.slug}?outcome=${outcome.id}`}
-              className="relative flex h-9 items-center overflow-hidden rounded-lg bg-[#222226] px-2 text-sm"
+              className="relative flex h-9 items-center overflow-hidden rounded-lg bg-surface px-2 text-sm"
             >
               <span className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, outcome.priceTenths / 10)}%`, background: outcome.color, opacity: 0.9 }} />
               <span className="relative flex w-full items-center justify-between gap-2">
@@ -58,7 +58,7 @@ export function MarketCard({ question }: { question: QuestionView }) {
           ),
         )}
       </div>
-      <div className="mt-3 flex items-center justify-between text-xs text-[#8d8d98]">
+      <div className="mt-3 flex items-center justify-between text-xs text-faint">
         <span>
           {question.source === "kalshi" ? "Kalshi" : "Polymarket"} · {formatVol(question.volumeMicro)} Vol.
         </span>
@@ -76,20 +76,20 @@ export function CryptoCard({ question }: { question: QuestionView }) {
   const no = question.outcomes.find((outcome) => outcome.id !== yes.id) ?? question.outcomes[1];
   const fast = question.frequency === "15m";
   return (
-    <article className="rounded-2xl bg-[#272727] p-3.5">
+    <article className="rounded-2xl bg-card p-3.5">
       <div className="flex items-start justify-between gap-3">
         <Link href={`/markets/${question.slug}`} className="flex min-w-0 gap-2">
           <Crest badge={yes.badge} color={yes.color} image={yes.imageUrl || question.imageUrl} />
           <span>
             <h3 className="text-sm font-medium leading-5">{fast ? question.title.replace(/\?$/, "") : question.title}</h3>
-            {fast && question.meta?.spot ? <p className="text-xs text-[#9a9aa6]">Spot {question.meta.spot}</p> : null}
+            {fast && question.meta?.spot ? <p className="text-xs text-faint">Spot {question.meta.spot}</p> : null}
             {!fast ? <p className="text-xs text-[#3dd68c]">{formatPct(yes.priceTenths)} chance</p> : null}
           </span>
         </Link>
-        {question.meta?.spot ? <span className="shrink-0 text-xs text-[#9a9aa6]">{question.meta.spot}</span> : null}
+        {question.meta?.spot ? <span className="shrink-0 text-xs text-faint">{question.meta.spot}</span> : null}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-        <Link href={`/markets/${question.slug}?outcome=${yes.id}`} className="rounded-lg bg-[#222226] px-3 py-2 text-center">
+        <Link href={`/markets/${question.slug}?outcome=${yes.id}`} className="rounded-lg bg-surface px-3 py-2 text-center">
           {yes.name} {formatAsk(yes.priceTenths)}
         </Link>
         {no ? (
@@ -98,7 +98,7 @@ export function CryptoCard({ question }: { question: QuestionView }) {
           </Link>
         ) : null}
       </div>
-      <div className="mt-3 flex justify-between text-xs text-[#8d8d98]">
+      <div className="mt-3 flex justify-between text-xs text-faint">
         <span>
           {question.source === "kalshi" ? "Kalshi" : "Polymarket"} · {formatVol(question.volumeMicro)} Vol.
         </span>
@@ -114,19 +114,19 @@ export function CryptoCard({ question }: { question: QuestionView }) {
 export function LadderCard({ title, spot, rows }: { title: string; spot?: string; rows: QuestionView[] }) {
   const crest = rows[0]?.outcomes[0];
   return (
-    <article className="rounded-2xl bg-[#272727] p-3.5">
+    <article className="rounded-2xl bg-card p-3.5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-medium">
           {crest ? <Crest badge={crest.badge} color={crest.color} image={crest.imageUrl || rows[0]?.imageUrl} /> : null}
           {title} ___?
         </h3>
-        {spot ? <span className="text-xs text-[#9a9aa6]">{spot}</span> : null}
+        {spot ? <span className="text-xs text-faint">{spot}</span> : null}
       </div>
       <div className="space-y-2">
         {rows.slice(0, 4).map((row) => {
           const yes = row.outcomes.find((outcome) => /yes|up|above/i.test(outcome.name)) ?? row.outcomes[0];
           return (
-            <Link key={row.id} href={`/markets/${row.slug}?outcome=${yes.id}`} className="flex items-center justify-between rounded-lg bg-[#222226] px-3 py-2 text-sm">
+            <Link key={row.id} href={`/markets/${row.slug}?outcome=${yes.id}`} className="flex items-center justify-between rounded-lg bg-surface px-3 py-2 text-sm">
               <span>
                 {row.meta?.direction === "down" ? "↓" : "↑"} {row.title}
               </span>
@@ -135,7 +135,7 @@ export function LadderCard({ title, spot, rows }: { title: string; spot?: string
           );
         })}
       </div>
-      <div className="mt-3 flex justify-between text-xs text-[#8d8d98]">
+      <div className="mt-3 flex justify-between text-xs text-faint">
         <span>{formatVol(rows.reduce((sum, row) => sum + row.volumeMicro, 0))} Vol.</span>
         <When iso={rows[0]?.closesAt ?? null} status={rows[0]?.status ?? "open"} live={rows[0]?.live} />
       </div>
@@ -153,7 +153,7 @@ export function Filters({ base, query }: { base: string; query: Record<string, s
     const text = params.toString();
     return text ? `${base}?${text}` : base;
   };
-  const pill = "inline-flex items-center gap-1 rounded-full bg-[#222228] px-3 py-1.5";
+  const pill = "inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1.5";
   const venues = [
     { id: undefined, label: "All" },
     { id: "kalshi", label: "Kalshi" },
@@ -161,7 +161,7 @@ export function Filters({ base, query }: { base: string; query: Record<string, s
   ] as const;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <div className="flex rounded-full bg-[#222228] p-0.5" role="group" aria-label="Venue">
+      <div className="flex rounded-full bg-surface p-0.5" role="group" aria-label="Venue">
         {venues.map((item) => {
           const on = (query.venue ?? "") === (item.id ?? "");
           return (
@@ -169,14 +169,14 @@ export function Filters({ base, query }: { base: string; query: Record<string, s
               key={item.label}
               href={href({ venue: item.id })}
               aria-pressed={on}
-              className={`rounded-full px-3 py-1 text-sm ${on ? "bg-white text-black" : "text-[#c8c8d0]"}`}
+              className={`rounded-full px-3 py-1 text-sm ${on ? "bg-ink text-bg" : "text-muted"}`}
             >
               {item.label}
             </Link>
           );
         })}
       </div>
-      <Link href={href({ rewards: query.rewards === "1" ? undefined : "1" })} className={query.rewards === "1" ? "rounded-full bg-white px-3 py-1.5 text-black" : pill}>
+      <Link href={href({ rewards: query.rewards === "1" ? undefined : "1" })} className={query.rewards === "1" ? "rounded-full bg-ink px-3 py-1.5 text-bg" : pill}>
         Markets with rewards
       </Link>
       <Link href={href({ frequency: query.frequency === "15m" ? undefined : "15m" })} className={pill}>
@@ -193,7 +193,7 @@ export function Filters({ base, query }: { base: string; query: Record<string, s
 }
 
 function Caret() {
-  return <span aria-hidden className="text-[10px] text-[#8d8d98]">▾</span>;
+  return <span aria-hidden className="text-[10px] text-faint">▾</span>;
 }
 
 function candleDelta(outcomeId: string, candles: CandlePoint[]) {
@@ -303,7 +303,7 @@ export function HomeBoard({
         <section aria-label="Featured" className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_300px]">
           <div>
             <div className="mb-3 flex items-center gap-3">
-              <Crest badge={slide.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={slide.imageUrl} />
+              <Crest badge={slide.subcategory.slice(0, 3).toUpperCase()} color="#e4e4e8" image={slide.imageUrl} />
               <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{slide.title}</h1>
             </div>
             <div className="space-y-2">
@@ -311,7 +311,7 @@ export function HomeBoard({
                 .filter((outcome) => !/^(other|field|draw|team [a-z0-9]+)$/i.test(outcome.name) && !/\b(other|another) team\b/i.test(outcome.name))
                 .slice(0, 4)
                 .map((outcome) => (
-                  <Link key={outcome.id} href={`/markets/${slide.slug}?outcome=${outcome.id}`} className="flex items-center gap-2 rounded-xl bg-[#1c1c20] px-2.5 py-2 text-sm">
+                  <Link key={outcome.id} href={`/markets/${slide.slug}?outcome=${outcome.id}`} className="flex items-center gap-2 rounded-xl bg-card px-2.5 py-2 text-sm">
                     <span className="h-8 w-1 rounded-full" style={{ background: outcome.color }} />
                     <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                     <span className="min-w-0 flex-1 truncate">{outcome.name}</span>
@@ -319,7 +319,7 @@ export function HomeBoard({
                   </Link>
                 ))}
             </div>
-            <p className="mt-3 text-xs text-[#8d8d98]">
+            <p className="mt-3 text-xs text-faint">
               {formatVol(slide.volumeMicro)} Vol. · <When iso={slide.closesAt} status={slide.status} live={slide.live} />
             </p>
           </div>
@@ -329,7 +329,7 @@ export function HomeBoard({
             </div>
             {slides.length > 1 ? (
               <div className="mt-2 flex items-center justify-center gap-3">
-                <button type="button" aria-label="Previous market" onClick={() => setIndex((value) => (value - 1 + slides.length) % slides.length)} className="text-[#9a9aa6]">
+                <button type="button" aria-label="Previous market" onClick={() => setIndex((value) => (value - 1 + slides.length) % slides.length)} className="text-faint">
                   ‹
                 </button>
                 <div role="group" aria-label="Choose a featured market" className="flex gap-1.5">
@@ -340,41 +340,41 @@ export function HomeBoard({
                       aria-label={item.title}
                       disabled={dot === index}
                       onClick={() => setIndex(dot)}
-                      className={`h-1.5 rounded-full ${dot === index ? "w-4 bg-white" : "w-1.5 bg-white/30"}`}
+                      className={`h-1.5 rounded-full ${dot === index ? "w-4 bg-ink" : "w-1.5 bg-black/20"}`}
                     />
                   ))}
                 </div>
-                <button type="button" aria-label="Next market" onClick={() => setIndex((value) => (value + 1) % slides.length)} className="text-[#9a9aa6]">
+                <button type="button" aria-label="Next market" onClick={() => setIndex((value) => (value + 1) % slides.length)} className="text-faint">
                   ›
                 </button>
               </div>
             ) : null}
           </div>
           <aside className="space-y-3">
-            <Link href={hot ? "/combo?preset=hot&category=sports" : "/combo?category=sports"} className="block rounded-2xl bg-[#272727] p-4">
+            <Link href={hot ? "/combo?preset=hot&category=sports" : "/combo?category=sports"} className="block rounded-2xl bg-card p-4">
               <div className="flex items-start justify-between">
                 <p className="text-2xl font-semibold text-[#c4b6ff]">{hot ? `${hot.multiplier.toFixed(2)}x` : "Combo"}</p>
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-[#2a2448] text-[#c4b6ff]">+</span>
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-purple/15 text-[#c4b6ff]">+</span>
               </div>
-              <p className="text-xs text-[#9a9aa6]">Sports</p>
+              <p className="text-xs text-faint">Sports</p>
               <ul className="mt-3 space-y-1.5 text-sm">
                 {(hot?.legs ?? []).map((leg) => (
                   <li key={`${leg.title}-${leg.name}`}>{leg.name === "Yes" ? leg.title : `${leg.name} to win`}</li>
                 ))}
-                {!hot ? <li className="text-[#8d8d98]">Build a multi-leg combo.</li> : null}
+                {!hot ? <li className="text-faint">Build a multi-leg combo.</li> : null}
               </ul>
             </Link>
-            <div className="rounded-2xl bg-[#272727] p-4">
-              <p className="mb-2 text-xs text-[#9a9aa6]">Today</p>
+            <div className="rounded-2xl bg-card p-4">
+              <p className="mb-2 text-xs text-faint">Today</p>
               <ul className="space-y-2">
                 {movers.map((row) => (
                   <li key={`${row.label}-${row.slug}`}>
                     <Link href={`/markets/${row.slug}`} className="flex items-center justify-between gap-2 text-sm">
                       <span className="min-w-0">
-                        <span className="block text-[11px] text-[#8d8d98]">{row.label}</span>
+                        <span className="block text-[11px] text-faint">{row.label}</span>
                         <span className="block truncate">{row.name}</span>
                       </span>
-                      <span className={`shrink-0 ${row.tone === "up" ? "text-[#3dd68c]" : row.tone === "down" ? "text-[#ff6b6b]" : "text-[#d7d7de]"}`}>
+                      <span className={`shrink-0 ${row.tone === "up" ? "text-[#3dd68c]" : row.tone === "down" ? "text-[#ff6b6b]" : "text-muted"}`}>
                         {row.value}
                       </span>
                     </Link>
@@ -382,7 +382,7 @@ export function HomeBoard({
                 ))}
               </ul>
             </div>
-            <button type="button" onClick={openAuth} className="flex w-full items-center justify-between rounded-2xl bg-[#272727] px-4 py-3 text-sm">
+            <button type="button" onClick={openAuth} className="flex w-full items-center justify-between rounded-2xl bg-card px-4 py-3 text-sm">
               <span>Sign up</span>
               <span aria-hidden>›</span>
             </button>
@@ -397,7 +397,7 @@ export function HomeBoard({
         <Filters base={base} query={query} />
       </div>
       {grid.length === 0 ? (
-        <p className="mt-10 text-center text-[#b7b7c2]">{empty ?? "No markets match those filters."}</p>
+        <p className="mt-10 text-center text-muted">{empty ?? "No markets match those filters."}</p>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {grid.map((question, cardIndex) => (
@@ -432,19 +432,19 @@ function CardSlot({
 function LeaderCard({ leaders }: { leaders: { name: string; pnlMicro: number }[] }) {
   const podium = leaders.slice(0, 3);
   return (
-    <Link href="/social" className="flex flex-col justify-between rounded-2xl bg-[radial-gradient(circle_at_80%_80%,#3a2a58_0%,#272727_55%)] p-4">
+    <Link href="/social" className="flex flex-col justify-between rounded-2xl bg-[radial-gradient(circle_at_80%_80%,#3a2a58_0%,var(--card)_55%)] p-4">
       <div>
-        <p className="text-sm text-[#d7d7de]">Weekly Leaderboard</p>
+        <p className="text-sm text-muted">Weekly Leaderboard</p>
         <p className="mt-2 text-3xl font-semibold">{formatUsd(PRIZE_POOL_MICRO, 0)}</p>
-        <p className="text-sm text-[#c8c8d0]">
+        <p className="text-sm text-muted">
           <Countdown iso={PRIZE_ENDS_AT} />
         </p>
       </div>
       <ol className="mt-6 flex items-end justify-center gap-3 text-center text-xs">
         {podium.map((leader, place) => (
           <li key={leader.name} className={place === 0 ? "order-2" : place === 1 ? "order-1" : "order-3"}>
-            <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-[#2a2a30] text-[11px]">{leader.name.slice(0, 2).toUpperCase()}</span>
-            <span className="mt-1 block text-[#9a9aa6]">{place + 1}</span>
+            <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-surface text-[11px]">{leader.name.slice(0, 2).toUpperCase()}</span>
+            <span className="mt-1 block text-faint">{place + 1}</span>
           </li>
         ))}
       </ol>
