@@ -259,6 +259,7 @@ export async function ready() {
   }
   await ensureRfq();
   await ensureIndexer();
+  await seedCatalogIfEmpty();
 }
 
 async function ensureHouse(client: PoolClient) {
@@ -436,6 +437,22 @@ export async function seedVenues() {
   const { loadVenues } = await import("@bagwork/venues");
   const questions = await loadVenues();
   if (questions.length) await writeMarkets(questions);
+}
+
+let catalogSeedChecked = false;
+
+async function seedCatalogIfEmpty() {
+  if (catalogSeedChecked) return;
+  catalogSeedChecked = true;
+  try {
+    const result = await pool.query(
+      `SELECT 1 FROM questions WHERE status IN ('open', 'live') AND closes_at IS NOT NULL AND closes_at > now() LIMIT 1`,
+    );
+    if (result.rows.length) return;
+    await seedVenues();
+  } catch (error) {
+    console.error("bagwork catalog seed", error instanceof Error ? error.message : error);
+  }
 }
 
 function mapOutcome(row: QueryResultRow): OutcomeView {
