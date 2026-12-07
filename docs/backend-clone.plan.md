@@ -1,28 +1,28 @@
-# Bagwork backend clone of Totalis Solana
+# Bagwork Solana backend
 
 Source of truth, in this order:
 
-1. Local Totalis docs: `C:\Users\Omen\Desktop\docs-main\solana\`
-2. Live public API: `https://api.totalis.trade/markets`
-3. REA browser captures of `https://app.totalis.trade/` (UI flow only; their program ELF is not on disk)
-4. Bagwork programs in `programs/` — **do not call** Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`
+1. Local Solana parlay docs: `C:\Users\Omen\Desktop\docs-main\solana\`
+2. Live public API: `reference market API`
+3. REA browser captures of `the reference trading app` (UI flow only; their program ELF is not on disk)
+4. Bagwork programs in `programs/` — **do not call** third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`
 
-`C:\Users\Omen\Desktop\rea-main` is the REA toolkit, not a Totalis dump. Use the REA MCP against the live app and public docs, not that repo as if it contained Totalis bytecode.
+`C:\Users\Omen\Desktop\rea-main` is the REA toolkit, not a product bytecode dump. Use the REA MCP against the live app and public docs, not that repo as if it contained bytecode.
 
 ## Product split (unchanged)
 
-- **Singles** = Polymarket CLOB prices + Bagwork Solana book (Totalis uses Hyperliquid HIP-4 here).
-- **Parlays** = Totalis Solana product: Kalshi ticker or Polymarket `condition_id` + side → RFQ → vault lock → venue settlement.
+- **Singles** = Polymarket CLOB prices + Bagwork Solana book (Hyperliquid serves as the reference venue layer HIP-4 here).
+- **Parlays** = Solana parlay product: Kalshi ticker or Polymarket `condition_id` + side → RFQ → vault lock → venue settlement.
 
 ## Status machine (from `solana/guides/lifecycle.mdx`)
 
 ```
 quote request (active)
-  → quotes (pending, 15s)
-  → commit (accepted, maker has 5s)
-  → confirmed (funding)
-  → executed (on-chain lock)
-  → settled | bought_back | cancelled | expired
+ → quotes (pending, 15s)
+ → commit (accepted, maker has 5s)
+ → confirmed (funding)
+ → executed (on-chain lock)
+ → settled | bought_back | cancelled | expired
 ```
 
 Commit holds funds off-chain. Maker confirm + `lock_parlay` moves them on-chain in one instruction. Settlement is one of three paths: every leg wins, any leg loses, a leg voids.
@@ -30,20 +30,20 @@ Commit holds funds off-chain. Maker confirm + `lock_parlay` moves them on-chain 
 ## Money (from `solana/limits-and-fees.mdx`)
 
 ```
-taker_fee    = floor(bet_micro * 100 / 10000)
-user_cost    = bet_micro - taker_fee
+taker_fee = floor(bet_micro * 100 / 10000)
+user_cost = bet_micro - taker_fee
 total_payout = user_cost * payout_odds
-mm_risk      = total_payout - user_cost
-profit_fee   = floor(winner_profit * 100 / 10000)
+mm_risk = total_payout - user_cost
+profit_fee = floor(winner_profit * 100 / 10000)
 ```
 
 Odds apply to **net stake**, never gross. Bet 1–1000 USDC. Legs 1–5. No overlapping `exclusion_keys`. Quote validity 15s. Request expiry 90s. Maker confirm 5s.
 
-## On-chain (Bagwork vault, same balances as Totalis)
+## On-chain (Bagwork vault, same balances as )
 
 Program `bagwork_vault` `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv`:
 
-| Totalis step | Instruction |
+| step | Instruction |
 | --- | --- |
 | Fund | `open_vault`, `faucet` / `deposit` |
 | Maker confirm | `lock_parlay(stake, collateral)` |
@@ -63,9 +63,9 @@ Tables beyond `001_init.sql`:
 
 Indexer writes Polymarket/Kalshi markets and later cranks `settle`.
 
-## API surface (Bagwork prefixes, Totalis shapes)
+## API surface (Bagwork prefixes, shapes)
 
-| Totalis | Bagwork |
+| Reference | Bagwork |
 | --- | --- |
 | `GET /markets` | existing board + venue meta |
 | `POST /v1/quote-requests` | `POST /api/v1/quote-requests` |

@@ -1,6 +1,6 @@
 # Parlay and settlement
 
-Recovered from the public Totalis Solana docs and the app flow at `https://app.totalis.trade/`. The published Totalis program is `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Bagwork does not send transactions to it. The same status machine is implemented in `programs/bagwork-vault`.
+Recovered from the public Solana parlay product docs and the app flow at `the reference trading app`. The published third-party program is `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Bagwork does not send transactions to it. The same status machine is implemented in `programs/bagwork-vault`.
 
 REA on that program id needs a local program binary. The public RPC serves account data, not a file REA can open as an ELF. The instruction sequence below is the one the docs and the app agree on. Where they disagree, this note says so.
 
@@ -11,13 +11,13 @@ REA on that program id needs a local program binary. The public RPC serves accou
 3. The taker commits. The maker has a few seconds to confirm. If the maker misses, nothing moves and the request stays open.
 4. Confirmation locks the taker stake and the maker collateral in one transaction. Status becomes confirmed, then executed.
 5. Settlement is one of three paths:
-   - Every leg wins. The taker receives the payout minus the 1% profit fee on the profit.
-   - Any leg loses. The stake moves to the maker minus the profit fee on the maker's profit.
-   - A leg is voided before a loss. Both sides are released, including the taker fee.
+ - Every leg wins. The taker receives the payout minus the 1% profit fee on the profit.
+ - Any leg loses. The stake moves to the maker minus the profit fee on the maker's profit.
+ - A leg is voided before a loss. Both sides are released, including the taker fee.
 
 The fee rate is stored on the position when it opens. Settlement does not change it.
 
-The indexer reads Polymarket Gamma (`condition_id`, closed `outcomePrices`) and Kalshi (`/markets/{ticker}` `result`) and calls `settle` with win, lose, or void. It does not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
+The indexer reads Polymarket Gamma (`condition_id`, closed `outcomePrices`) and Kalshi (`/markets/{ticker}` `result`) and calls `settle` with win, lose, or void. It does not send transactions to third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
 
 ## Bagwork instructions
 

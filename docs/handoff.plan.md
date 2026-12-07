@@ -1,6 +1,6 @@
 # Handoff docs: project skill + README deploy facts
 
-Later agents must not re-clone the UI, regenerate program ids, re-download platform-tools, call the Totalis program, or print `SOLANA_PAYER_KEY`. Put the current truth in a project skill and on the README.
+Later agents must not re-clone the UI, regenerate program ids, re-download platform-tools, call the third-party program, or print `SOLANA_PAYER_KEY`. Put the current truth in a project skill and on the README.
 
 ## Steps
 

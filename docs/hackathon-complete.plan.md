@@ -1,7 +1,7 @@
 # Hackathon-complete plan (Solana devnet E2E)
 
-**Deadline:** Tuesday 8 Dec 2026, 4:00pm ET.  
-**Cluster:** Solana **devnet**. Same programs and instructions as mainnet; only `cluster` + USDC mint change.  
+**Deadline:** Tuesday 8 Dec 2026, 4:00pm ET.
+**Cluster:** Solana **devnet**. Same programs and instructions as mainnet; only `cluster` + USDC mint change.
 **Do not this week:** mainnet deploy, `bagwork_markets` CLOB, posting to Polymarket, audit, referrals, invite wall, PREDICT pm-AMM.
 
 Judges score a **working Solana loop** they can run without you at the keyboard, and “could people actually use this?” A cookie paper fill with Keel names is not a Solana product.
@@ -100,13 +100,13 @@ Rehearse: 2-leg Combo (two Polymarket sports/crypto legs inside the 7-day window
 ```powershell
 # apps/web/.env must have DATABASE_URL, SOLANA_PAYER_KEY, NEXT_PUBLIC_USDC_MINT,
 # NEXT_PUBLIC_PRIVY_APP_ID, PRIVY_APP_SECRET, SOLANA_RPC_URL, NEXT_PUBLIC_SOLANA_RPC
-npm run index   # catalog + settle crank
-npm run rfq     # Keel bot
-npm run dev     # :3847
+npm run index # catalog + settle crank
+npm run rfq # Keel bot
+npm run dev # :3847
 ```
 
 Optional: `scripts/hackathon-dev.ps1` starts all three.
 
 ## Out of scope (explicit)
 
-Mainnet rent, CLOB, Polymarket POST, Kalshi as the story (display extra only), Hyperliquid, Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
+Mainnet rent, CLOB, Polymarket POST, Kalshi as the story (display extra only), Hyperliquid, third-party program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.

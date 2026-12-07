@@ -67,7 +67,7 @@ function sportsGameKey(question: Pick<RemoteQuestion, "category" | "subcategory"
   return `game:${slug(question.subcategory)}:${day}:${teams.join("|")}`;
 }
 
-/** Totalis-style keys: same event, same-game books, and cross-venue copies of a match cannot share a Combo. */
+/** Combo exclusion keys: same event, same-game books, and cross-venue copies of a match cannot share a Combo. */
 export function parlayKeys(question: RemoteQuestion): string[] {
   const keys = new Set<string>([question.id, `fam:${question.source}:${question.externalId}`]);
   const game = sportsGameKey(question);
