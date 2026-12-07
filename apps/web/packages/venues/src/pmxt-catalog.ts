@@ -1,4 +1,5 @@
 import type { RemoteQuestion } from "./venues";
+import { CHART_LINE_COLORS } from "./chart-colors";
 import { kalshiClient, polymarketClient, pmxtConfigured } from "./pmxt-bridge";
 
 const POLY_TAGS: [string, string, string][] = [
@@ -23,7 +24,7 @@ const KALSHI_SERIES: [string, string, string][] = [
   ["KXBTCD", "crypto", "Bitcoin"],
 ];
 
-const COLORS = ["#7c6bff", "#3dd68c", "#f5c16c", "#5aa7ff", "#ff7ab6", "#c4b6ff"];
+const COLORS = CHART_LINE_COLORS;
 
 function tenths(probability: number) {
   if (!Number.isFinite(probability)) return 500;
