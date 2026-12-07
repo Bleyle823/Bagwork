@@ -1,0 +1,49 @@
+# Bagwork chain ingest → Neon (Goldsky Turbo, Solana mainnet).
+# Devnet is indexed by apps/indexer via RPC; Goldsky has no solana-devnet dataset.
+# Omit start_block so we start at the latest slot (no full-chain backfill).
+#
+# Prerequisites:
+#   goldsky login
+#   node scripts/goldsky-neon-secret.mjs
+#   goldsky turbo validate infra/goldsky/bagwork-solana-neon.yaml
+#   goldsky turbo apply infra/goldsky/bagwork-solana-neon.yaml
+#
+# Program ids are the deployed Bagwork programs (same keys on mainnet when we ship).
+
+name: bagwork-solana-neon
+resource_size: s
+
+sources:
+  bagwork_ix:
+    type: dataset
+    dataset_name: solana.instructions
+    version: 1.0.0
+
+transforms:
+  bagwork_programs:
+    type: sql
+    primary_key: id
+    sql: |
+      SELECT
+        id,
+        block_slot,
+        block_timestamp,
+        signature,
+        program_id,
+        data,
+        accounts
+      FROM bagwork_ix
+      WHERE program_id IN (
+        'GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv',
+        'GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7',
+        '6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa'
+      )
+
+sinks:
+  neon_ix:
+    type: postgres
+    from: bagwork_programs
+    schema: goldsky
+    table: solana_instructions
+    secret_name: BAGWORK_NEON
+    primary_key: id
