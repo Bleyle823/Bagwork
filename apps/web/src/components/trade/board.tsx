@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LiveChanceChart } from "./market-live";
 import { Crest, Countdown, When } from "./bits";
 import { formatAsk, formatPct, formatUsd, formatVol } from "@/lib/money";
@@ -279,7 +279,22 @@ export function HomeBoard({
       ].slice(0, 5)
     : [];
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [cycle, setCycle] = useState(0);
   const slide = slides[Math.min(index, Math.max(0, slides.length - 1))];
+
+  useEffect(() => {
+    if (slides.length < 2 || paused) return;
+    const id = window.setInterval(() => {
+      setIndex((value) => (value + 1) % slides.length);
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [slides.length, paused, cycle]);
+
+  function go(next: number) {
+    setIndex(next);
+    setCycle((value) => value + 1);
+  }
   const series = slide
     ? colorSeries(
         slide.outcomes
@@ -300,11 +315,20 @@ export function HomeBoard({
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-5">
       {slide ? (
-        <section aria-label="Featured" className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_300px]">
+        <section
+          aria-label="Featured"
+          className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_300px]"
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          onFocusCapture={() => setPaused(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+          }}
+        >
           <div>
             <div className="mb-3 flex items-center gap-3">
               <Crest badge={slide.subcategory.slice(0, 3).toUpperCase()} color="#e4e4e8" image={slide.imageUrl} />
-              <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{slide.title}</h1>
+              <h1 aria-live="polite" className="text-[26px] font-semibold leading-tight tracking-tight">{slide.title}</h1>
             </div>
             <div className="space-y-2">
               {slide.outcomes
@@ -329,7 +353,12 @@ export function HomeBoard({
             </div>
             {slides.length > 1 ? (
               <div className="mt-2 flex items-center justify-center gap-3">
-                <button type="button" aria-label="Previous market" onClick={() => setIndex((value) => (value - 1 + slides.length) % slides.length)} className="text-faint">
+                <button
+                  type="button"
+                  aria-label="Previous market"
+                  onClick={() => go((index - 1 + slides.length) % slides.length)}
+                  className="grid h-8 w-8 place-items-center rounded-full text-lg text-faint hover:bg-wash hover:text-ink"
+                >
                   ‹
                 </button>
                 <div role="group" aria-label="Choose a featured market" className="flex gap-1.5">
@@ -338,13 +367,18 @@ export function HomeBoard({
                       key={item.id}
                       type="button"
                       aria-label={item.title}
-                      disabled={dot === index}
-                      onClick={() => setIndex(dot)}
-                      className={`h-1.5 rounded-full ${dot === index ? "w-4 bg-ink" : "w-1.5 bg-black/20"}`}
+                      aria-current={dot === index ? "true" : undefined}
+                      onClick={() => go(dot)}
+                      className={`h-1.5 rounded-full ${dot === index ? "w-4 bg-ink" : "w-1.5 bg-ink/20"}`}
                     />
                   ))}
                 </div>
-                <button type="button" aria-label="Next market" onClick={() => setIndex((value) => (value + 1) % slides.length)} className="text-faint">
+                <button
+                  type="button"
+                  aria-label="Next market"
+                  onClick={() => go((index + 1) % slides.length)}
+                  className="grid h-8 w-8 place-items-center rounded-full text-lg text-faint hover:bg-wash hover:text-ink"
+                >
                   ›
                 </button>
               </div>
