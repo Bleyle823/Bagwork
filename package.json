@@ -1,0 +1,17 @@
+{
+  "name": "bagwork",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/*", "apps/web/packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w bagwork-web",
+    "build": "npm run build -w bagwork-web",
+    "start": "npm run start -w bagwork-web",
+    "lint": "npm run lint -w bagwork-web",
+    "test": "npm run test -w @bagwork/engine",
+    "index": "npm run start -w bagwork-indexer",
+    "rfq": "npm run start -w bagwork-rfq",
+    "smoke": "npx --workspace=bagwork-web tsx scripts/hackathon-smoke.mts",
+    "db:migrate": "node scripts/apply-bagwork-migrations.mjs"
+  }
+}
