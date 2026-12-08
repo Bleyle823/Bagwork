@@ -15,12 +15,16 @@
     "index": "npm run start -w bagwork-indexer",
     "rfq": "npm run start -w bagwork-rfq",
     "smoke": "npx --workspace=bagwork-web tsx scripts/hackathon-smoke.mts",
-    "db:migrate": "node scripts/apply-bagwork-migrations.mjs"
+    "db:migrate": "node scripts/apply-bagwork-migrations.mjs",
+    "postinstall": "node scripts/patch-rpc-uuid.cjs"
   },
   "dependencies": {
     "solana-mcp": "^1.0.1"
   },
   "overrides": {
+    "rpc-websockets": {
+      "uuid": "8.3.2"
+    },
     "jito-ts": {
       "@solana/web3.js": {
         "rpc-websockets": "7.4.0"

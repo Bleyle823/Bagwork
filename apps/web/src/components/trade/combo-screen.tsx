@@ -263,10 +263,11 @@ export function ComboScreen({
         controller.signal,
       )
         .then((body) => {
-          setQuotes(body.quotes ?? []);
+          const next = body.quotes ?? [];
+          setQuotes(next);
           setFee(body.feeMicro);
           setRequestId(body.requestId ?? null);
-          setMessage(null);
+          setMessage(next.length ? null : "No maker quote yet. Retry in a moment.");
         })
         .catch((error: Error) => {
           if (error.name !== "AbortError") {
@@ -661,11 +662,22 @@ export function ComboScreen({
               </a>
             ) : null}
             {signedIn ? (
-              <button type="button" disabled={pending || !best || combo.legs.length < 2 || stake < 1 || stake > 1000} onClick={() => void accept()} className="mt-4 w-full rounded-full bg-[#7c6bff] py-3 font-medium disabled:opacity-50">
+              <button
+                type="button"
+                disabled={pending || quoting || combo.legs.length < 2 || stake < 1 || stake > 1000}
+                onClick={() => {
+                  if (!best) {
+                    setQuoteTick((tick) => tick + 1);
+                    return;
+                  }
+                  void accept();
+                }}
+                className="mt-4 w-full rounded-full bg-[#7c6bff] py-3 font-medium disabled:opacity-50"
+              >
                 {!best
                   ? quoting
                     ? "Getting a quote…"
-                    : "Waiting on makers"
+                    : "Retry quote"
                   : pending
                     ? canSign
                       ? "Approve lock…"

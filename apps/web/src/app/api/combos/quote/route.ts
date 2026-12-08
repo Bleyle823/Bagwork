@@ -39,10 +39,17 @@ export async function POST(request: Request) {
     if (quotes.length === 0) quotes = await fillKeelQuote(opened.request.id);
     const best = quotes[0];
     if (best) {
-      const { chainStatus, prepareHouse } = await import("@/lib/chain");
-      if (chainStatus().ready) {
-        const collateral = Math.max(0, Number(best.payoutMicro) - opened.userCostMicro);
-        await prepareHouse(collateral, session.address);
+      try {
+        const { chainStatus, prepareHouse } = await import("@/lib/chain");
+        if (chainStatus().ready) {
+          const collateral = Math.max(0, Number(best.payoutMicro) - opened.userCostMicro);
+          await Promise.race([
+            prepareHouse(collateral, session.address),
+            new Promise((resolve) => setTimeout(resolve, 2_500)),
+          ]);
+        }
+      } catch {
+        // The quote is already stored. The lock funds the house when you place it.
       }
     }
     return NextResponse.json({
