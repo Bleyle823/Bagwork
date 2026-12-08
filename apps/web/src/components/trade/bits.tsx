@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { explorerTx } from "@/lib/explorer";
 import { safeLogo } from "@/lib/logos";
 import { formatQuote } from "@/lib/money";
 import { formatWhen, formatCountdown } from "@/lib/time";
@@ -94,4 +95,58 @@ export function Countdown({ iso }: { iso: string }) {
     return () => window.clearInterval(id);
   }, []);
   return <span suppressHydrationWarning>{now == null ? "\u00a0" : formatCountdown(iso, now)}</span>;
+}
+
+export function BetSuccess({
+  detail,
+  signature,
+  onDone,
+}: {
+  detail: string;
+  signature: string | null;
+  onDone: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const href = explorerTx(signature);
+  return (
+    <div className="flex flex-col items-center px-1 py-6 text-center" role="status">
+      <span className="grid h-16 w-16 place-items-center rounded-full bg-[#3dd68c] text-[#062114]" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12.5 10 17.5 19 7.5" />
+        </svg>
+      </span>
+      <p className="mt-4 text-lg font-semibold">Bet placed</p>
+      <p className="mt-1 text-sm text-[#9a9aa6]">{detail}</p>
+      {signature ? (
+        <div className="mt-4 w-full rounded-xl bg-black/30 px-3 py-3 text-left">
+          <p className="text-xs text-[#8d8d98]">Transaction hash</p>
+          <p className="mt-1 break-all font-mono text-xs text-[#ececf1]">{signature}</p>
+          <div className="mt-2 flex gap-4 text-sm">
+            <button
+              type="button"
+              className="text-[#c4b6ff]"
+              onClick={() => {
+                void navigator.clipboard.writeText(signature).then(
+                  () => setCopied(true),
+                  () => setCopied(false),
+                );
+              }}
+            >
+              {copied ? "Copied" : "Copy hash"}
+            </button>
+            {href ? (
+              <a href={href} target="_blank" rel="noreferrer" className="text-[#c4b6ff]">
+                View on explorer
+              </a>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-[#9a9aa6]">The bet was recorded without an on-chain signature.</p>
+      )}
+      <button type="button" onClick={onDone} className="mt-5 w-full rounded-xl bg-[#7c6bff] py-3 font-medium text-white">
+        Done
+      </button>
+    </div>
+  );
 }

@@ -6,8 +6,7 @@ import { formatQuote, formatUsd } from "@/lib/money";
 import { useOdds } from "./odds-pref";
 import { requestQuotes } from "@/lib/quotes";
 import type { QuestionView } from "@/lib/types";
-import { Crest } from "./bits";
-import { explorerTx } from "@/lib/explorer";
+import { BetSuccess, Crest } from "./bits";
 import { comboConflict, slipFromQuestion, venueLabel } from "@/lib/parlay";
 import { useCombo } from "./state";
 import { useWalletSigner } from "./appkit-bus";
@@ -58,7 +57,7 @@ export function Ticket({
     feeMicro: number;
     requestId?: string;
   } | null>(null);
-  const [lockSig, setLockSig] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ detail: string; signature: string | null } | null>(null);
   const preparedLock = useRef<{ key: string; ready: string | null; pending: Promise<string | null> } | null>(null);
 
   const outcome = question.outcomes.find((item) => item.id === outcomeId) ?? question.outcomes[0];
@@ -211,7 +210,6 @@ export function Ticket({
         setMessage("Approve the lock in Reown or your wallet.");
         const signature = await sendTx(ready);
         preparedLock.current = null;
-        setLockSig(signature);
         const confirm = await fetch("/api/combos/confirm", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -225,9 +223,11 @@ export function Ticket({
         });
         const confirmed = await confirm.json();
         if (!confirm.ok) throw new Error(confirmed.error ?? "Lock landed but Bagwork could not record it.");
-        setMessage(`${payload.maker} filled. Pays ${formatUsd(confirmed.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`);
+        setReceipt({
+          signature,
+          detail: `${payload.maker} filled. Pays ${formatUsd(confirmed.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`,
+        });
         notifySessionUpdated();
-        router.refresh();
         return;
       }
       const result = await placeAndLock({
@@ -260,7 +260,6 @@ export function Ticket({
           return body as { transaction?: string; signature?: string; maker?: string; payoutMicro?: number };
         },
         async confirm(signature, placed) {
-          setLockSig(signature);
           const confirm = await fetch("/api/combos/confirm", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -278,10 +277,11 @@ export function Ticket({
         },
       });
       const sig = typeof result.signature === "string" ? result.signature : null;
-      if (sig) setLockSig(sig);
-      setMessage(`${result.maker ?? quote.maker} filled. Pays ${formatUsd(result.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`);
+      setReceipt({
+        signature: sig,
+        detail: `${result.maker ?? quote.maker} filled. Pays ${formatUsd(result.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`,
+      });
       notifySessionUpdated();
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not place that bet.");
     } finally {
@@ -293,8 +293,25 @@ export function Ticket({
   const label = yesNo ? (pole === "yes" ? "Yes" : "No") : outcome.name;
   const action = side === "buy" ? "Buy" : "Sell";
 
+  if (receipt) {
+    return (
+      <aside aria-label="Trade" className="h-fit rounded-2xl bg-[#272727] p-4 lg:sticky lg:top-24 lg:self-start">
+        <BetSuccess
+          detail={receipt.detail}
+          signature={receipt.signature}
+          onDone={() => {
+            setReceipt(null);
+            setAmount("0");
+            setMessage(null);
+            router.refresh();
+          }}
+        />
+      </aside>
+    );
+  }
+
   return (
-    <aside aria-label="Trade" className="rounded-2xl bg-[#272727] p-4 lg:sticky lg:top-24">
+    <aside aria-label="Trade" className="h-fit rounded-2xl bg-[#272727] p-4 lg:sticky lg:top-24 lg:self-start">
       <div className="mb-3 flex items-center gap-2">
         <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
         <div className="min-w-0 flex-1">
@@ -395,11 +412,6 @@ export function Ticket({
         {side === "sell" ? " Sell takes the other side (a No quote if you sell Yes)." : ""}
       </p>
       {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
-      {lockSig && explorerTx(lockSig) ? (
-        <a href={explorerTx(lockSig)!} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-[#c4b6ff]">
-          View on Solana explorer
-        </a>
-      ) : null}
       <button
         type="button"
         disabled={pending || mode === "limit" || !quote || dollars < 1 || dollars > 1000}

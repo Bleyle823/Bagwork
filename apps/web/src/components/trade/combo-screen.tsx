@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Crest } from "./bits";
+import { BetSuccess, Crest } from "./bits";
 import { useWalletSigner } from "./appkit-bus";
 import { placeAndLock } from "./lock-flow";
 import { useAuth, useCombo, type SlipLeg } from "./state";
 import { formatMult, formatPct, formatQuote, formatUsd } from "@/lib/money";
 import { useOdds } from "./odds-pref";
 import { comboWindowOpen, twoSided } from "@bagwork/engine";
-import { explorerTx } from "@/lib/explorer";
 import { comboConflict, slipFromQuestion, venueLabel } from "@/lib/parlay";
 import { localCrest } from "@/lib/logos";
 import { requestQuotes } from "@/lib/quotes";
@@ -216,7 +215,7 @@ export function ComboScreen({
   const [now, setNow] = useState(CLOCK);
   const [quotes, setQuotes] = useState<{ maker: string; payoutMicro: number; multiplier: number }[]>([]);
   const [requestId, setRequestId] = useState<string | null>(null);
-  const [lockSig, setLockSig] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ detail: string; signature: string | null } | null>(null);
   const [fee, setFee] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -379,7 +378,6 @@ export function ComboScreen({
         setMessage("Approve the lock in Reown or your wallet.");
         const signature = await sendTx(ready);
         preparedLock.current = null;
-        setLockSig(signature);
         const confirm = await fetch("/api/combos/confirm", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -387,10 +385,12 @@ export function ComboScreen({
         });
         const confirmed = await confirm.json();
         if (!confirm.ok) throw new Error(confirmed.error ?? "Lock landed but Bagwork could not record the combo.");
-        setMessage(`Combo locked with ${payload.maker}. Pays ${formatUsd(Number(confirmed.payoutMicro ?? 0))} if every leg wins.`);
+        setReceipt({
+          signature,
+          detail: `Combo locked with ${payload.maker}. Pays ${formatUsd(Number(confirmed.payoutMicro ?? 0))} if every leg wins.`,
+        });
         combo.clear();
         notifySessionUpdated();
-        router.refresh();
         return;
       }
       const result = await placeAndLock({
@@ -422,7 +422,6 @@ export function ComboScreen({
           return body as { transaction?: string; signature?: string; payoutMicro?: number };
         },
         async confirm(signature, placed) {
-          setLockSig(signature);
           const confirm = await fetch("/api/combos/confirm", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -433,10 +432,13 @@ export function ComboScreen({
           return { ...placed, ...body, signature };
         },
       });
-      setMessage(`Combo locked with ${payload.maker}. Pays ${formatUsd(Number(result.payoutMicro ?? 0))} if every leg wins.`);
+      const sig = typeof result.signature === "string" ? result.signature : null;
+      setReceipt({
+        signature: sig,
+        detail: `Combo locked with ${payload.maker}. Pays ${formatUsd(Number(result.payoutMicro ?? 0))} if every leg wins.`,
+      });
       combo.clear();
       notifySessionUpdated();
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not place the combo.");
     } finally {
@@ -542,6 +544,17 @@ export function ComboScreen({
         ))}
       </section>
       <aside aria-label="Your Combo" className="h-fit rounded-3xl border border-white/10 bg-[#17171b] p-4 lg:sticky lg:top-28">
+        {receipt ? (
+          <BetSuccess
+            detail={receipt.detail}
+            signature={receipt.signature}
+            onDone={() => {
+              setReceipt(null);
+              router.refresh();
+            }}
+          />
+        ) : (
+        <>
         <div className="flex items-center justify-between">
           <h2 className="font-medium">Your Combo</h2>
           {combo.legs.length > 0 ? <span className="text-sm text-[#9a9aa6]">{combo.legs.length} of 5</span> : null}
@@ -656,11 +669,6 @@ export function ComboScreen({
               </button>
             ) : null}
             {message ? <p className="mt-3 text-sm">{message}</p> : null}
-            {lockSig && explorerTx(lockSig) ? (
-              <a href={explorerTx(lockSig)!} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-[#c4b6ff]">
-                View on Solana explorer
-              </a>
-            ) : null}
             {signedIn ? (
               <button
                 type="button"
@@ -687,6 +695,8 @@ export function ComboScreen({
             ) : null}
             <p className="mt-2 text-xs text-[#8d8d98]">1% taker fee on the bet, odds on the rest. 1% of profit at settlement. Nothing is sent to Kalshi or Polymarket.</p>
           </div>
+        )}
+        </>
         )}
       </aside>
     </div>
