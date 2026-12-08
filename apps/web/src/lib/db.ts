@@ -10,6 +10,7 @@ async function loadChain() {
 }
 import { HOUSE_ADDRESS, HOUSE_ID } from "./catalog";
 import type { RemoteQuestion } from "@bagwork/venues";
+import { teamCrest } from "./logos";
 import { dollarsToMicro } from "./money";
 import {
   cashoutBid,
@@ -496,7 +497,7 @@ function mapOutcome(row: QueryResultRow): OutcomeView {
     color: row.color,
     badge: row.badge,
     pin: row.pin,
-    imageUrl: row.image_url ?? null,
+    imageUrl: teamCrest(row.name) ?? row.image_url ?? null,
     sort: row.sort_order,
   };
 }
@@ -1776,7 +1777,7 @@ export async function portfolio(accountId: string): Promise<{
       sharesMicro: Number(row.shares_micro),
       costMicro: Number(row.cost_micro),
       priceTenths: row.price_tenths,
-      imageUrl: row.image_url ?? null,
+      imageUrl: teamCrest(row.name) ?? row.image_url ?? null,
       badge: row.badge ?? "",
       color: row.color ?? "#2a2a30",
     })),
@@ -1839,7 +1840,9 @@ async function paintCrests(groups: ComboView["legs"][]): Promise<ComboView["legs
   if (ids.length === 0) return groups;
   const result = await pool.query(`SELECT id, image_url FROM outcomes WHERE id = ANY($1::text[])`, [ids]);
   const images = new Map(result.rows.map((row) => [row.id as string, (row.image_url as string | null) ?? null]));
-  return groups.map((legs) => legs.map((leg) => ({ ...leg, imageUrl: leg.imageUrl ?? images.get(leg.outcomeId) ?? null })));
+  return groups.map((legs) =>
+    legs.map((leg) => ({ ...leg, imageUrl: teamCrest(leg.name) ?? leg.imageUrl ?? images.get(leg.outcomeId) ?? null })),
+  );
 }
 
 async function chainLocksFor(accountId: string) {

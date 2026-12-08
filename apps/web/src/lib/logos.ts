@@ -15,10 +15,29 @@ const LOCAL: Record<string, string> = {
   bitcoin: "/brand/bitcoin.svg",
 };
 
+export const BARCELONA_CREST = "/brand/fc-barcelona.png";
+
 /** League, venue, and bitcoin marks shipped with the app. */
 export function localCrest(name: string | null | undefined): string | null {
   if (!name) return null;
   return LOCAL[name.trim().toLowerCase()] ?? null;
+}
+
+/** Club crest shipped with the app. Wins over the venue logo for this name. */
+export function teamCrest(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const folded = name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(fc|cf|sc|afc|fk|ac|ud|cd)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ wins$/, "");
+  if (folded === "barcelona" || folded === "barca" || folded.includes("barcelona")) return BARCELONA_CREST;
+  return null;
 }
 
 /** Keep local brand files, plus https logos published by Polymarket or Kalshi. */

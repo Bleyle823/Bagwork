@@ -460,6 +460,16 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isBarcelona(name: string) {
+  const folded = foldName(name);
+  return folded === "barcelona" || folded === "barca" || folded.includes("barcelona");
+}
+
+function outcomeImage(logos: Map<string, Logo>, name: string, fallback: string | null = null) {
+  if (isBarcelona(name)) return "/brand/fc-barcelona.png";
+  return lookup(logos, name)?.imageUrl || fallback;
+}
+
 function lookup(map: Map<string, Logo>, name: string): Logo | undefined {
   if (RESERVED_OUTCOME.test(name.trim())) return undefined;
   const clean = name.trim().toLowerCase().replace(/ wins$/i, "");
@@ -676,7 +686,7 @@ function polymarketQuestion(event: PolyEvent, category: string, subcategory: str
           priceTenths: prices[index] ?? 500,
           color: known?.color || COLORS[index % COLORS.length],
           badge: known?.badge || badgeOf(name),
-          imageUrl: known?.imageUrl || null,
+          imageUrl: outcomeImage(logos, name),
           pin: true,
           tokenId: tokenList(moneyline)[index],
           marketTicker: moneyline.conditionId,
@@ -723,7 +733,7 @@ function polymarketQuestion(event: PolyEvent, category: string, subcategory: str
           priceTenths: prices[index] ?? 1,
           color: known?.color || COLORS[index % COLORS.length],
           badge: known?.badge || badgeOf(name),
-          imageUrl: known?.imageUrl || safeLogo(row.market.icon),
+          imageUrl: outcomeImage(logos, name, safeLogo(row.market.icon)),
           pin: index < 4,
           tokenId: tokenList(row.market)[0],
           marketTicker: row.market.conditionId,
@@ -818,7 +828,7 @@ function kalshiQuestion(
   const id = `ka-${slug(event.event_ticker)}`;
   const outcomes: RemoteOutcome[] = binary
     ? [
-        { id: `${id}-yes`, name: "Yes", shortName: "Yes", priceTenths: prices[0], color: "#3dd68c", badge: "YES", imageUrl: lookup(logos, names[0])?.imageUrl || (/bitcoin|\bbtc\b/i.test(`${subcategory} ${names[0]} ${event.title ?? ""}`) ? "/brand/bitcoin.svg" : null), pin: true, marketTicker: chosen[0].market.ticker, seriesTicker },
+        { id: `${id}-yes`, name: "Yes", shortName: "Yes", priceTenths: prices[0], color: "#3dd68c", badge: "YES", imageUrl: outcomeImage(logos, names[0], /bitcoin|\bbtc\b/i.test(`${subcategory} ${names[0]} ${event.title ?? ""}`) ? "/brand/bitcoin.svg" : null), pin: true, marketTicker: chosen[0].market.ticker, seriesTicker },
         { id: `${id}-no`, name: "No", shortName: "No", priceTenths: prices[1] ?? Math.max(1, 1000 - prices[0]), color: "#ff7ab6", badge: "NO", imageUrl: null, pin: true, marketTicker: chosen[0].market.ticker, seriesTicker },
       ]
     : chosen.map((row, index) => {
@@ -831,7 +841,7 @@ function kalshiQuestion(
           priceTenths: prices[index] ?? 1,
           color: known?.color || COLORS[index % COLORS.length],
           badge: known?.badge || badgeOf(name),
-          imageUrl: known?.imageUrl || null,
+          imageUrl: outcomeImage(logos, name),
           pin: true,
           marketTicker: row.market.ticker,
           seriesTicker,
