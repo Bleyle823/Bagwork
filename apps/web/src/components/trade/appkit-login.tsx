@@ -22,6 +22,28 @@ function solanaAddress(value: string | undefined) {
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(raw) ? raw : undefined;
 }
 
+type IdentityPayload = { provider: "wallet" | "google" | "email"; subject: string; email?: string };
+
+function displayNameFromEmail(email: string | undefined) {
+  const local = email?.split("@")[0]?.replace(/[^A-Za-z0-9 _.']/g, "") ?? "";
+  const trimmed = local.trim().slice(0, 20);
+  if (trimmed.length >= 3) return trimmed;
+  return "trader";
+}
+
+function buildIdentities(
+  wallet: string,
+  embedded?: { authProvider?: string; user?: { email?: string | null } },
+): IdentityPayload[] {
+  const out: IdentityPayload[] = [{ provider: "wallet", subject: wallet }];
+  const email = embedded?.user?.email?.trim();
+  const auth = embedded?.authProvider;
+  if (email && (auth === "google" || auth === "email" || !auth)) {
+    out.push({ provider: auth === "google" ? "google" : "email", subject: email.toLowerCase(), email });
+  }
+  return out;
+}
+
 function onboardedKey(address: string) {
   return `bagwork:onboarded:${address}`;
 }
@@ -61,7 +83,11 @@ export function AppKitLoginBridge() {
   const { open } = useAppKit();
   const { open: modalOpen, connectingWallet } = useAppKitState();
   const { disconnect } = useDisconnect();
-  const { address, isConnected } = useAppKitAccount({ namespace: "solana" });
+  const account = useAppKitAccount({ namespace: "solana" });
+  const { address, isConnected } = account;
+  const embeddedWalletInfo = (
+    account as { embeddedWalletInfo?: { authProvider?: string; user?: { email?: string | null } } }
+  ).embeddedWalletInfo;
   const sendTx = useSendTx();
   const sendRef = useRef(sendTx);
   sendRef.current = sendTx;
@@ -138,19 +164,24 @@ export function AppKitLoginBridge() {
     }
     posting.current = true;
     const address = wallet;
+    const identities = buildIdentities(address, embeddedWalletInfo ?? undefined);
+    const displayName = displayNameFromEmail(embeddedWalletInfo?.user?.email ?? undefined);
     void (async () => {
       try {
         let current = await fetch("/api/session")
           .then((response) => response.json())
           .catch(() => null);
         if (current?.session?.address === address && Number(current?.session?.cashMicro ?? 0) > 0) {
+          if (!current.session.email && identities.some((item) => item.email)) {
+            await postJson("/api/session", { address, displayName, identities }).catch(() => undefined);
+          }
           funded.current = address;
           markOnboarded(address);
           notifySessionUpdated();
           return;
         }
         if (current?.session?.address !== address) {
-          const response = await postJson("/api/session", { address, displayName: "trader" });
+          const response = await postJson("/api/session", { address, displayName, identities });
           const body = await response.json();
           if (!response.ok) throw new Error(body.error ?? "Could not sign in.");
           current = body;
@@ -186,7 +217,7 @@ export function AppKitLoginBridge() {
         posting.current = false;
       }
     })();
-  }, [connectingWallet, isConnected, modalOpen, wallet]);
+  }, [connectingWallet, embeddedWalletInfo, isConnected, modalOpen, wallet]);
 
   const button = (
     <button type="button" className="relative z-40 rounded-full bg-card px-4 py-1.5 text-sm" onClick={() => void openWallet()}>

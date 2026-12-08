@@ -8,7 +8,34 @@ const PROGRAMS = [
   ["combo", process.env.NEXT_PUBLIC_COMBO_PROGRAM ?? "6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa"],
 ] as const;
 
+const SUBSTREAMS_CONFIRM_SQL = `
+  UPDATE chain_ops SET status = 'confirmed'
+  WHERE status IN ('submitted', 'paper')
+    AND signature IS NOT NULL
+    AND signature IN (
+      SELECT signature FROM substreams.vault_faucets
+      UNION SELECT signature FROM substreams.vault_deposits
+      UNION SELECT signature FROM substreams.vault_withdraws
+      UNION SELECT signature FROM substreams.vault_locks
+      UNION SELECT signature FROM substreams.vault_cash_outs
+      UNION SELECT signature FROM substreams.vault_settles
+      UNION SELECT signature FROM substreams.combo_opens
+      UNION SELECT signature FROM substreams.combo_settles
+    )
+`;
+
+async function confirmFromSubstreams(pool: Pool) {
+  const has = await pool.query(`SELECT 1 FROM information_schema.schemata WHERE schema_name = 'substreams' LIMIT 1`);
+  if (!has.rows[0]) return 0;
+  const result = await pool.query(SUBSTREAMS_CONFIRM_SQL);
+  return result.rowCount ?? 0;
+}
+
 export async function indexChain(pool: Pool) {
+  const fromSubstreams = await confirmFromSubstreams(pool);
+  if (process.env.BAGWORK_CHAIN_SOURCE === "substreams") {
+    return fromSubstreams;
+  }
   const rpc = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
   const connection = new Connection(rpc, "confirmed");
   let stored = 0;
@@ -49,5 +76,5 @@ export async function indexChain(pool: Pool) {
        AND status IN ('submitted', 'paper')
        AND signature IN (SELECT signature FROM chain_events)`,
   );
-  return stored;
+  return stored + fromSubstreams;
 }

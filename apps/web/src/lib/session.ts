@@ -16,9 +16,15 @@ export async function readSession(): Promise<SessionView | null> {
   return sessionByHash(hash(token));
 }
 
+export type SessionIdentityInput = {
+  provider: "wallet" | "google" | "email";
+  subject: string;
+  email?: string | null;
+};
+
 export async function openSession(
   displayName: string,
-  options: { address?: string; privyUserId?: string } = {},
+  options: { address?: string; privyUserId?: string; identities?: SessionIdentityInput[] } = {},
 ): Promise<SessionView> {
   const token = randomBytes(32).toString("base64url");
   const session = await createAccount(displayName, hash(token), options);

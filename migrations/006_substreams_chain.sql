@@ -352,18 +352,23 @@ create index if not exists markets_resolved_idx on substreams.markets (resolved,
 
 -- Serving views. Chain data is public. Writes stay with substreams_sink.
 -- The login role is created outside git so its password is not committed.
-
-grant usage on schema substreams to anon, authenticated, substreams_sink;
-grant create on schema substreams to substreams_sink;
-grant select on all tables in schema substreams to anon, authenticated;
-grant all privileges on all tables in schema substreams to substreams_sink;
-alter default privileges in schema substreams grant select on tables to anon, authenticated;
-alter default privileges in schema substreams grant all on tables to substreams_sink;
+-- Grants run only when the sink role exists (skip on plain local Postgres).
 
 do $$
 declare
   table_name text;
+  sink_role boolean;
 begin
+  select exists (select 1 from pg_roles where rolname = 'substreams_sink') into sink_role;
+  if not sink_role then
+    return;
+  end if;
+  grant usage on schema substreams to anon, authenticated, substreams_sink;
+  grant create on schema substreams to substreams_sink;
+  grant select on all tables in schema substreams to anon, authenticated;
+  grant all privileges on all tables in schema substreams to substreams_sink;
+  alter default privileges in schema substreams grant select on tables to anon, authenticated;
+  alter default privileges in schema substreams grant all on tables to substreams_sink;
   foreach table_name in array array[
     'vault_opens','vault_faucets','vault_deposits','vault_withdraws','vault_locks','vault_cash_outs','vault_settles',
     'market_initializes','market_open_traders','market_deposits','market_withdraws','market_orders','market_matches',
@@ -435,14 +440,19 @@ with (security_invoker = true) as
 select id, last_slot
 from substreams.indexer_checkpoint;
 
-grant select on
-  public.chain_vault_balances,
-  public.chain_market_cash,
-  public.chain_open_orders,
-  public.chain_markets,
-  public.chain_combo_positions,
-  public.chain_leaderboard,
-  public.chain_platform_stats,
-  public.chain_failures,
-  public.chain_checkpoint
-to anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    grant select on
+      public.chain_vault_balances,
+      public.chain_market_cash,
+      public.chain_open_orders,
+      public.chain_markets,
+      public.chain_combo_positions,
+      public.chain_leaderboard,
+      public.chain_platform_stats,
+      public.chain_failures,
+      public.chain_checkpoint
+    to anon, authenticated;
+  end if;
+end $$;

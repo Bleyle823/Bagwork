@@ -174,6 +174,7 @@ async function bootstrap() {
       } finally {
         client.release();
       }
+      await ensureAccountIdentities();
       rfqReady = true;
       indexerReady = true;
       bootStore.done = true;
@@ -188,6 +189,8 @@ async function bootstrap() {
     await applySqlFile(client, "002_rfq.sql");
     await applySqlFile(client, "003_indexer.sql");
     await applySqlFile(client, "004_maker.sql");
+    await applySqlFile(client, "006_substreams_chain.sql");
+    await applySqlFile(client, "008_account_identities.sql");
     await ensureHouse(client);
     rfqReady = true;
     indexerReady = true;
@@ -215,6 +218,23 @@ async function ensureRfq() {
 }
 
 let indexerReady = false;
+let identitiesReady = false;
+
+async function ensureAccountIdentities() {
+  if (identitiesReady) return;
+  try {
+    await pool.query(`SELECT 1 FROM account_identities LIMIT 0`);
+    identitiesReady = true;
+  } catch {
+    const client = await pool.connect();
+    try {
+      await applySqlFile(client, "008_account_identities.sql");
+      identitiesReady = true;
+    } finally {
+      client.release();
+    }
+  }
+}
 
 async function ensureIndexer() {
   if (indexerReady) return;
@@ -226,6 +246,7 @@ async function ensureIndexer() {
     try {
       await applySqlFile(client, "003_indexer.sql");
       await applySqlFile(client, "004_maker.sql");
+      await applySqlFile(client, "006_substreams_chain.sql");
       indexerReady = true;
     } finally {
       client.release();
@@ -237,6 +258,7 @@ export async function ready() {
   if (bootStore.done) {
     await ensureRfq();
     await ensureIndexer();
+    await ensureAccountIdentities();
     void seedCatalogIfEmpty();
     return;
   }
@@ -260,6 +282,7 @@ export async function ready() {
   }
   await ensureRfq();
   await ensureIndexer();
+  await ensureAccountIdentities();
   void seedCatalogIfEmpty();
 }
 
@@ -917,10 +940,42 @@ async function withTx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   }
 }
 
+export type AccountIdentityInput = {
+  provider: "wallet" | "google" | "email";
+  subject: string;
+  email?: string | null;
+};
+
+async function upsertAccountIdentities(client: PoolClient, accountId: string, identities: AccountIdentityInput[]) {
+  for (const item of identities) {
+    const subject = item.subject.trim().slice(0, 200);
+    if (!subject) continue;
+    const email = item.email?.trim().slice(0, 200) ?? null;
+    await client.query(
+      `INSERT INTO account_identities (id, account_id, provider, subject, email)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (provider, subject) DO UPDATE SET account_id = EXCLUDED.account_id, email = COALESCE(EXCLUDED.email, account_identities.email)`,
+      [randomUUID(), accountId, item.provider, subject, email],
+    );
+  }
+}
+
+async function identityEmail(
+  client: { query: (text: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> },
+  accountId: string,
+) {
+  const found = await client.query(
+    `SELECT email FROM account_identities WHERE account_id = $1 AND email IS NOT NULL AND email <> '' ORDER BY created_at DESC LIMIT 1`,
+    [accountId],
+  );
+  const value = found.rows[0]?.email;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
 export async function createAccount(
   displayName: string,
   tokenHash: string,
-  options: { address?: string; privyUserId?: string } = {},
+  options: { address?: string; privyUserId?: string; identities?: AccountIdentityInput[] } = {},
 ) {
   await ready();
   const name = displayName.trim().replace(/\s+/g, " ");
@@ -929,6 +984,7 @@ export async function createAccount(
   }
   const address = options.address?.trim() || (chainStatus().ready ? "" : randomAddress());
   if (!address) throw new Error("Sign in with a Solana wallet.");
+  const identities = options.identities ?? [];
   return withTx(async (client) => {
     const existing = await client.query(`SELECT id, address, display_name, cash_micro FROM accounts WHERE address = $1`, [address]);
     let id = existing.rows[0]?.id as string | undefined;
@@ -945,18 +1001,25 @@ export async function createAccount(
         options.privyUserId,
         name,
       ]);
+    } else {
+      await client.query(`UPDATE accounts SET display_name = $2 WHERE id = $1`, [id, name]);
     }
     const row = await client.query(`SELECT id, address, display_name, cash_micro FROM accounts WHERE address = $1`, [address]);
     const account = row.rows[0];
+    const identityRows: AccountIdentityInput[] =
+      identities.length > 0 ? identities : [{ provider: "wallet", subject: account.address as string }];
+    await upsertAccountIdentities(client, account.id as string, identityRows);
     await client.query(
       `INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1,$2, now() + interval '30 days')`,
       [tokenHash, account.id],
     );
+    const email = await identityEmail(client, account.id as string);
     return {
       accountId: account.id as string,
       address: account.address as string,
       displayName: account.display_name as string,
       cashMicro: Number(account.cash_micro),
+      email,
     } satisfies SessionView;
   });
 }
@@ -974,11 +1037,13 @@ export async function sessionByHash(tokenHash: string): Promise<SessionView | nu
   if (!row) return null;
   const address = String(row.address);
   const cashMicro = Number(row.cash_micro);
+  const email = await identityEmail(pool, row.id as string);
   return {
     accountId: row.id,
     address,
     displayName: row.display_name,
     cashMicro,
+    email,
   };
 }
 
@@ -1308,6 +1373,40 @@ export async function waitForMakerQuotes(requestId: string, ms = 4_000) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   return [];
+}
+
+export async function fillKeelQuote(requestId: string) {
+  await ready();
+  const existing = await listMakerQuotes(requestId);
+  if (existing.length > 0) return existing;
+  const request = await pool.query(`SELECT * FROM quote_requests WHERE id = $1 AND status = 'open' AND expires_at > now()`, [requestId]);
+  const row = request.rows[0];
+  if (!row) return [];
+  const legs = row.legs as QuoteLeg[];
+  const stake = Number(row.bet_micro);
+  let quoted;
+  try {
+    quoted = quoteCombo(legs, stake);
+  } catch {
+    return [];
+  }
+  const best = quoted.quotes[0];
+  if (!best) return [];
+  const { keelKeypair } = await loadChain();
+  const makerAddress = keelKeypair().publicKey.toBase58();
+  const claimed = await pool.query(`UPDATE quote_requests SET status = 'quoted', book_seq = $2 WHERE id = $1 AND status = 'open' RETURNING id`, [
+    requestId,
+    quoted.quotes.length,
+  ]);
+  if (!claimed.rows[0]) return listMakerQuotes(requestId);
+  for (const [index, maker] of quoted.quotes.entries()) {
+    await pool.query(
+      `INSERT INTO quotes (id, request_id, maker_name, payout_odds, user_cost_micro, payout_micro, book_seq, status, expires_at, maker_address)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'pending', now() + interval '15 seconds',$8)`,
+      [randomUUID(), requestId, maker.maker, maker.multiplier, maker.userCostMicro, maker.payoutMicro, index + 1, makerAddress],
+    );
+  }
+  return listMakerQuotes(requestId);
 }
 
 export async function getQuoteRequest(accountId: string, id: string) {

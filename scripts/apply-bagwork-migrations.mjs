@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Apply 001–005 SQL migrations to DATABASE_URL (Supabase direct or pooler). Never logs the URL. */
+/** Apply SQL migrations to DATABASE_URL (Supabase direct or pooler). Never logs the URL. */
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -79,6 +79,8 @@ try {
   await applyFile(client, "003_indexer.sql");
   await applyFile(client, "004_maker.sql");
   await applyFile(client, "005_supabase_realtime.sql");
+  await applyFile(client, "006_substreams_chain.sql");
+  await applyFile(client, "008_account_identities.sql");
   await client.query(`SELECT 1 FROM questions LIMIT 1`);
   console.log("bagwork migrations ok");
 } finally {

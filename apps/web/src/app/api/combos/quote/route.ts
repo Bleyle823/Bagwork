@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createQuoteRequest, listMakerQuotes, picksFromBody, waitForMakerQuotes } from "@/lib/db";
+import { createQuoteRequest, fillKeelQuote, listMakerQuotes, picksFromBody, waitForMakerQuotes } from "@/lib/db";
 import { limit, limitVisitor } from "@/lib/rate";
 import { readSession } from "@/lib/session";
 
@@ -35,7 +35,8 @@ export async function POST(request: Request) {
     const body = await readBody(request);
     if (!session) return NextResponse.json({ error: "Sign in to request a quote." }, { status: 401 });
     const opened = await createQuoteRequest(session.accountId, picksFromBody(body), Number(body.stakeUsd));
-    const quotes = await waitForMakerQuotes(opened.request.id, 4_000);
+    let quotes = await waitForMakerQuotes(opened.request.id, 1_000);
+    if (quotes.length === 0) quotes = await fillKeelQuote(opened.request.id);
     return NextResponse.json({
       quotes,
       feeMicro: opened.feeMicro,

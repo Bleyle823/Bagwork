@@ -46,6 +46,7 @@ export type SessionView = {
   address: string;
   displayName: string;
   cashMicro: number;
+  email?: string | null;
 };
 
 export type CandlePoint = {
