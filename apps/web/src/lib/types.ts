@@ -76,6 +76,9 @@ export type PositionView = {
   sharesMicro: number;
   costMicro: number;
   priceTenths: number;
+  imageUrl?: string | null;
+  badge?: string;
+  color?: string;
 };
 
 export type OrderView = {
@@ -111,6 +114,7 @@ export type ComboView = {
     priceTenths: number;
     color: string;
     badge: string;
+    imageUrl?: string | null;
     side?: "yes" | "no";
   }[];
 };

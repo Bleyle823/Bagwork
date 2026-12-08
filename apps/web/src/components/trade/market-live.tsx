@@ -194,6 +194,6 @@ export function LiveChanceChart({ slug, series, compact = false }: { slug: strin
       gate.clear();
     };
   }, [slug]);
-  if (!ready) return <ChartLoading height={height} />;
+  if (!ready) return <ChartLoading height={height} compact={compact} />;
   return <ChanceChart key={slug} series={chart} height={height} compact={compact} />;
 }

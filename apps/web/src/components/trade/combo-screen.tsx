@@ -7,10 +7,12 @@ import { Crest } from "./bits";
 import { useWalletSigner } from "./appkit-bus";
 import { placeAndLock } from "./lock-flow";
 import { useAuth, useCombo, type SlipLeg } from "./state";
-import { formatMult, formatPct, formatUsd } from "@/lib/money";
+import { formatMult, formatPct, formatQuote, formatUsd } from "@/lib/money";
+import { useOdds } from "./odds-pref";
 import { comboWindowOpen, twoSided } from "@bagwork/engine";
 import { explorerTx } from "@/lib/explorer";
 import { comboConflict, slipFromQuestion, venueLabel } from "@/lib/parlay";
+import { localCrest } from "@/lib/logos";
 import { requestQuotes } from "@/lib/quotes";
 import type { QuestionView } from "@/lib/types";
 import { DemoStrip } from "./demo-strip";
@@ -21,11 +23,16 @@ const LEAGUES = ["NBA", "NFL", "Premier League", "DFB-Pokal", "La Liga", "Bundes
 const RAIL = ["All", "Kalshi", "Polymarket", "15 min", "Sports", ...LEAGUES, "Other", "Esports", "Crypto", "Finance"];
 const CLOCK = Date.parse("2026-12-03T12:00:00Z");
 
+function impliedTenths(legs: { priceTenths: number; side: "yes" | "no" }[]) {
+  const probability = legs.reduce((acc, leg) => acc * (shownPrice(leg) / 1000), 1);
+  return Math.min(999, Math.max(1, Math.round(probability * 1000)));
+}
+
 function complement(priceTenths: number) {
   return Math.min(999, Math.max(1, 1000 - priceTenths));
 }
 
-function shownPrice(leg: SlipLeg) {
+function shownPrice(leg: { priceTenths: number; side: "yes" | "no" }) {
   return leg.side === "no" ? complement(leg.priceTenths) : leg.priceTenths;
 }
 
@@ -196,6 +203,7 @@ export function ComboScreen({
   venue?: string;
 }) {
   const combo = useCombo();
+  const [odds] = useOdds();
   const openAuth = useAuth();
   const { canSign } = useWalletSigner();
   const router = useRouter();
@@ -450,7 +458,11 @@ export function ComboScreen({
             }}
             className={`mb-1 flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${filter === item ? "bg-[#2a2a30] text-white" : "text-[#c8c8d0]"}`}
           >
-            {crests.get(item) ? <Crest badge={item.slice(0, 3).toUpperCase()} color="#2a2a30" image={crests.get(item)} /> : <RailMark name={item} />}
+            {localCrest(item) || crests.get(item) ? (
+              <Crest badge={item.slice(0, 3).toUpperCase()} color="#2a2a30" image={localCrest(item) || crests.get(item)} />
+            ) : (
+              <RailMark name={item} />
+            )}
             {item}
           </button>
         ))}
@@ -468,7 +480,7 @@ export function ComboScreen({
               return (
               <article key={question.id} className="border-b border-white/10 py-2">
                 <Link href={`/markets/${question.slug}`} className="flex items-center gap-2 py-2 text-sm text-[#9a9aa6]">
-                  <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
+                  <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={localCrest(question.subcategory) || question.imageUrl} />
                   <span>{question.subcategory}</span>
                   <span>{venueLabel(question.source)}</span>
                   <span>{time}</span>
@@ -568,36 +580,38 @@ export function ComboScreen({
           </div>
         ) : (
           <div>
-            <ul className="mt-4 space-y-3">
+            <ol className="relative mt-4 ml-1 border-l border-white/15">
               {combo.legs.map((leg) => (
-                <li key={`${leg.outcomeId}:${leg.side}`} className="text-sm">
+                <li key={`${leg.outcomeId}:${leg.side}`} className="relative pb-4 pl-4">
+                  <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#d7d7de]" />
                   <div className="flex items-start justify-between gap-2">
-                    <span>
-                      {leg.side === "no" ? `No ${leg.name}` : `${leg.name} to win`}
-                      {leg.venue ? <span className="ml-2 text-[11px] text-[#8d8d98]">{venueLabel(leg.venue)}</span> : null}
-                    </span>
+                    <p className="min-w-0 truncate text-[11px] text-[#8d8d98]">{leg.title}</p>
                     <button type="button" onClick={() => combo.remove(leg.questionId)} aria-label={`Remove ${leg.name}`} className="text-[#9a9aa6]">
                       ×
                     </button>
                   </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span className="text-[#c4b5fd]">{formatPct(shownPrice(leg))}</span>
-                    {(["yes", "no"] as const).map((side) => (
-                      <button
-                        key={side}
-                        type="button"
-                        onClick={() => {
-                          if (leg.side !== side) combo.add({ ...leg, side });
-                        }}
-                        className={`rounded-full border px-2 py-0.5 text-xs ${leg.side === side ? "border-[#7c6bff] bg-[#7c6bff] text-white" : "border-white/10"}`}
-                      >
-                        {side === "yes" ? "Yes" : "No"}
-                      </button>
-                    ))}
+                  <div className="mt-1 flex items-center gap-2 text-sm">
+                    <Crest badge={leg.badge} color={leg.color} image={leg.imageUrl} />
+                    <span className="min-w-0 flex-1 truncate">{leg.side === "no" ? `No ${leg.name}` : leg.name}</span>
+                    <span className="tabular-nums">{formatQuote(shownPrice(leg), odds)}</span>
                   </div>
                 </li>
               ))}
-            </ul>
+            </ol>
+            <dl className="mt-2 space-y-2 border-t border-white/10 pt-3 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-[#9a9aa6]">Odds</dt>
+                <dd>{combo.legs.length >= 2 ? formatQuote(impliedTenths(combo.legs), odds) : "—"}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[#9a9aa6]">Cost</dt>
+                <dd>{formatUsd(Math.round(cost * 1_000_000))}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[#9a9aa6]">To win</dt>
+                <dd className="font-medium text-[#3dd68c]">{best ? formatUsd(best.payoutMicro) : "—"}</dd>
+              </div>
+            </dl>
             <label className="mt-4 block text-sm text-[#9a9aa6]">
               Amount
               <input value={combo.stake} onChange={(event) => combo.setStake(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-transparent text-right text-3xl text-white outline-none" />
@@ -615,11 +629,7 @@ export function ComboScreen({
               </button>
             </div>
             {combo.legs.length >= 2 ? (
-              <div className="mt-4">
-                <p className="text-sm text-[#9a9aa6]">To win · {best ? best.maker : quoting ? "Getting a quote…" : "Waiting on makers"}</p>
-                <p className="text-3xl font-semibold text-[#3dd68c]">{best ? formatUsd(best.payoutMicro) : "—"}</p>
-                <p className="text-sm text-[#c4b6ff]">{best ? `Pays ${formatMult(best.multiplier)}` : "Add a second market"}</p>
-              </div>
+              <p className="mt-3 text-sm text-[#9a9aa6]">{best ? `${best.maker} · ${formatMult(best.multiplier)}` : quoting ? "Getting a quote…" : "Waiting on makers"}</p>
             ) : (
               <p className="mt-4 text-sm text-[#9a9aa6]">Add 2 to 5 markets</p>
             )}

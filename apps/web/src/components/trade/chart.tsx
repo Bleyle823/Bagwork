@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useId, useState, type MouseEvent } from "react";
 import { chanceSentence, frameChart, stampsFrom, withLivePrice, type ChartInput } from "@/lib/odds";
 
 type Series = { id?: string; color: string; name: string; points: ChartInput[]; live?: number };
@@ -193,23 +193,72 @@ function axisTimes(stamps: { ts: number }[]) {
   );
 }
 
-export function ChartLoading({ height = 250 }: { height?: number }) {
+const LOADING_SERIES = [
+  { color: "#7c6bff", levels: [0.22, 0.22, 0.38, 0.38, 0.52, 0.52, 0.7, 0.7] },
+  { color: "#3dd68c", levels: [0.72, 0.72, 0.58, 0.58, 0.46, 0.46, 0.28, 0.28] },
+];
+
+function loadingPath(levels: number[], width: number, height: number, right: number) {
+  const padX = 12;
+  const padY = 18;
+  const plotW = width - padX * 2 - right;
+  const plotH = height - padY * 2;
+  return levels
+    .map((level, index) => {
+      const x = padX + (index * plotW) / Math.max(1, levels.length - 1);
+      const y = padY + (1 - level) * plotH;
+      return index === 0 ? `M${x.toFixed(1)} ${y.toFixed(1)}` : `H${x.toFixed(1)} V${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+function useGlowMotion() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setOn(!query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
+  return on;
+}
+
+export function ChartLoading({ height = 250, compact = false }: { height?: number; compact?: boolean }) {
+  const filterId = `chart-line-glow${useId().replace(/:/g, "")}`;
+  const glow = useGlowMotion();
+  const width = 640;
+  const right = compact ? 72 : 150;
+  const padX = 12;
+  const padY = 18;
   return (
     <div className="relative w-full overflow-hidden" style={{ height }} aria-busy="true" aria-label="Loading chart">
-      <svg viewBox="0 0 640 220" className="h-full w-full" aria-hidden>
-        {[48, 100, 152].map((y) => (
-          <line key={y} x1="12" x2="604" y1={y} y2={y} stroke="rgba(255,255,255,0.1)" strokeDasharray="2 6" />
-        ))}
-        <path
-          d="M12 168 H120 V132 H230 V118 H340 V96 H460 V78 H600"
-          fill="none"
-          stroke="rgba(255,255,255,0.28)"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" aria-hidden>
+        <defs>
+          <filter id={filterId} x="-12%" y="-40%" width="124%" height="180%">
+            <feGaussianBlur stdDeviation="0.6" result="blur">
+              {glow ? <animate attributeName="stdDeviation" values="1.4;3.2;1.4" dur="1.6s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" /> : null}
+            </feGaussianBlur>
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="blur" />
+            </feMerge>
+          </filter>
+        </defs>
+        {[0.2, 0.5, 0.8].map((level) => {
+          const y = padY + (1 - level) * (height - padY * 2);
+          return <line key={level} x1={padX} x2={width - 36} y1={y} y2={y} stroke="rgba(255,255,255,0.1)" strokeDasharray="2 6" />;
+        })}
+        {LOADING_SERIES.map((line) => {
+          const d = loadingPath(line.levels, width, height, right);
+          return (
+            <g key={line.color}>
+              <path className="chart-line-glow" d={d} fill="none" stroke={line.color} strokeWidth="2.2" filter={`url(#${filterId})`} strokeLinejoin="round" strokeLinecap="round" />
+              <path d={d} fill="none" stroke={line.color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+            </g>
+          );
+        })}
       </svg>
-      <div className="chart-shimmer pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
     </div>
   );
 }

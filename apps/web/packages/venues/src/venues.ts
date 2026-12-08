@@ -380,10 +380,80 @@ async function paintBooks(questions: RemoteQuestion[]) {
   }
 }
 
+function foldName(name: string) {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(fc|cf|sc|afc|fk|ac|ud|cd)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ wins$/, "");
+}
+
 function remember(map: Map<string, Logo>, key: string, logo: Logo) {
-  const clean = key.trim().toLowerCase();
-  if (clean.length < 2 || map.has(clean)) return;
-  map.set(clean, logo);
+  for (const clean of [key.trim().toLowerCase(), foldName(key)]) {
+    if (clean.length < 2 || map.has(clean)) continue;
+    map.set(clean, logo);
+  }
+}
+
+const GENERIC_CITY = new Set(["real", "club", "inter", "sporting", "deportivo", "union", "madrid", "paris", "united", "city"]);
+const RESERVED_OUTCOME = /^(yes|no|draw|tie|over|under)$/i;
+const NBA_CITY: Record<string, string> = {
+  atl: "Atlanta",
+  bkn: "Brooklyn",
+  bos: "Boston",
+  cha: "Charlotte",
+  chi: "Chicago",
+  cle: "Cleveland",
+  dal: "Dallas",
+  den: "Denver",
+  det: "Detroit",
+  gsw: "Golden State",
+  hou: "Houston",
+  ind: "Indiana",
+  lac: "Los Angeles Clippers",
+  lal: "Los Angeles Lakers",
+  mem: "Memphis",
+  mia: "Miami",
+  mil: "Milwaukee",
+  min: "Minnesota",
+  nop: "New Orleans",
+  nyk: "New York",
+  okc: "Oklahoma City",
+  orl: "Orlando",
+  phi: "Philadelphia",
+  phx: "Phoenix",
+  por: "Portland",
+  sac: "Sacramento",
+  sas: "San Antonio",
+  tor: "Toronto",
+  uta: "Utah",
+  was: "Washington",
+};
+
+function indexTeam(logos: Map<string, Logo>, record: Logo, name: string, alias?: string | null, abbreviation?: string | null, league?: string) {
+  remember(logos, name, record);
+  if (alias) remember(logos, alias, record);
+  if (abbreviation && !RESERVED_OUTCOME.test(abbreviation)) remember(logos, abbreviation, record);
+  for (const source of [name, alias].filter((value): value is string => Boolean(value))) {
+    const parts = foldName(source).split(" ").filter((part) => part.length >= 3);
+    if (parts.length >= 2) {
+      const nickname = parts[parts.length - 1];
+      const city = parts.slice(0, -1).join(" ");
+      if (nickname.length >= 4 && !GENERIC_CITY.has(nickname)) remember(logos, nickname, record);
+      if (city.length >= 4 && !GENERIC_CITY.has(city)) remember(logos, city, record);
+    }
+    for (const token of parts) {
+      if (token.length >= 5 && !GENERIC_CITY.has(token)) remember(logos, token, record);
+    }
+  }
+  if (foldName(name) === "athletic club" || foldName(alias || "") === "athletic") remember(logos, "Bilbao", record);
+  const city = abbreviation ? NBA_CITY[abbreviation.toLowerCase()] : undefined;
+  if (league === "nba" && city) remember(logos, city, record);
 }
 
 function escapeRegExp(value: string) {
@@ -391,16 +461,19 @@ function escapeRegExp(value: string) {
 }
 
 function lookup(map: Map<string, Logo>, name: string): Logo | undefined {
+  if (RESERVED_OUTCOME.test(name.trim())) return undefined;
   const clean = name.trim().toLowerCase().replace(/ wins$/i, "");
+  const folded = foldName(name);
   if (map.has(clean)) return map.get(clean);
+  if (map.has(folded)) return map.get(folded);
   let best: Logo | undefined;
   let bestLen = 0;
   for (const [key, logo] of map) {
-    if (key === clean) return logo;
-    if (key.length < 5 || clean.length < 5) continue;
+    if (key === clean || key === folded) return logo;
+    if (key.length < 4 || folded.length < 4) continue;
     const keyWord = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(key)}(?:$|[^a-z0-9])`);
-    const nameWord = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(clean)}(?:$|[^a-z0-9])`);
-    if ((keyWord.test(clean) || nameWord.test(key)) && key.length > bestLen) {
+    const nameWord = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(folded)}(?:$|[^a-z0-9])`);
+    if ((keyWord.test(folded) || nameWord.test(key)) && key.length > bestLen) {
       best = logo;
       bestLen = key.length;
     }
@@ -408,12 +481,20 @@ function lookup(map: Map<string, Logo>, name: string): Logo | undefined {
   return best;
 }
 
+function namesTeam(outcomeName: string, teamName: string) {
+  const team = foldName(teamName);
+  const outcome = foldName(outcomeName);
+  if (team.length < 3 || outcome.length < 3) return false;
+  return outcome === team || outcome.includes(team) || team.includes(outcome);
+}
+
 async function loadTeamLogos(logos: Map<string, Logo>) {
-  const leagues = ["nfl", "nba", "epl", "laliga", "bundesliga", "ligue-1", "ucl", "csgo"];
+  const leagues = ["nfl", "nba", "nhl", "mlb", "mls", "epl", "lal", "bun", "fl1", "sea", "ucl", "uel", "csgo"];
   const results = await Promise.allSettled(
-    leagues.map((league) => getJson(`https://gamma-api.polymarket.com/teams?limit=200&league=${encodeURIComponent(league)}`)),
+    leagues.map((league) => getJson(`https://gamma-api.polymarket.com/teams?limit=500&league=${encodeURIComponent(league)}`)),
   );
-  for (const result of results) {
+  for (let index = 0; index < results.length; index++) {
+    const result = results[index];
     if (result.status !== "fulfilled" || !Array.isArray(result.value)) continue;
     for (const team of result.value as PolyTeam[]) {
       const logo = safeLogo(team.logo);
@@ -424,9 +505,22 @@ async function loadTeamLogos(logos: Map<string, Logo>) {
         badge: (team.abbreviation || badgeOf(team.name)).slice(0, 4).toUpperCase(),
         name: team.name,
       };
-      remember(logos, team.name, record);
-      if (team.abbreviation) remember(logos, team.abbreviation, record);
+      indexTeam(logos, record, team.name, team.alias, team.abbreviation, leagues[index]);
     }
+  }
+}
+
+function seedLocalLogos(logos: Map<string, Logo>) {
+  const marks: [string, string][] = [
+    ["DFB-Pokal", "/brand/dfb-pokal.png"],
+    ["Bundesliga", "/brand/bundesliga.png"],
+    ["Ligue 1", "/brand/ligue-1.png"],
+    ["Kalshi", "/brand/kalshi.png"],
+    ["Polymarket", "/brand/polymarket.png"],
+    ["Bitcoin", "/brand/bitcoin.svg"],
+  ];
+  for (const [name, imageUrl] of marks) {
+    remember(logos, name, { imageUrl, color: "#2a2a30", badge: badgeOf(name).slice(0, 4).toUpperCase(), name });
   }
 }
 
@@ -520,18 +614,18 @@ function polymarketQuestion(event: PolyEvent, category: string, subcategory: str
     const logo = safeLogo(team.logo);
     if (!logo || !team.name) continue;
     const record: Logo = { imageUrl: logo, color: team.color || "#2a2a30", badge: (team.abbreviation || badgeOf(team.name)).slice(0, 4).toUpperCase(), name: team.name };
-    remember(logos, team.name, record);
-    if (team.alias) remember(logos, team.alias, record);
-    if (team.abbreviation) remember(logos, team.abbreviation, record);
+    indexTeam(logos, record, team.name, team.alias, team.abbreviation);
   }
 
   const moneyline = markets.find((market) => {
     const names = asList(market.outcomes).map((name) => name.toLowerCase());
-    return teams.length >= 2 && teams.every((team) => names.some((name) => name.includes((team.name || "").toLowerCase())));
+    return teams.length >= 2 && teams.every((team) => names.some((name) => namesTeam(name, team.name || "") || namesTeam(name, team.alias || "")));
   });
 
   const id = `pm-${event.id}`;
+  const leagueMark = ["DFB-Pokal", "Bundesliga", "Ligue 1"].includes(subcategory) ? lookup(logos, subcategory)?.imageUrl : null;
   const imageUrl =
+    leagueMark ||
     safeLogo(event.image) ||
     safeLogo(event.icon) ||
     safeLogo(event.sport?.image) ||
@@ -724,7 +818,7 @@ function kalshiQuestion(
   const id = `ka-${slug(event.event_ticker)}`;
   const outcomes: RemoteOutcome[] = binary
     ? [
-        { id: `${id}-yes`, name: "Yes", shortName: "Yes", priceTenths: prices[0], color: "#3dd68c", badge: "YES", imageUrl: lookup(logos, names[0])?.imageUrl || null, pin: true, marketTicker: chosen[0].market.ticker, seriesTicker },
+        { id: `${id}-yes`, name: "Yes", shortName: "Yes", priceTenths: prices[0], color: "#3dd68c", badge: "YES", imageUrl: lookup(logos, names[0])?.imageUrl || (/bitcoin|\bbtc\b/i.test(`${subcategory} ${names[0]} ${event.title ?? ""}`) ? "/brand/bitcoin.svg" : null), pin: true, marketTicker: chosen[0].market.ticker, seriesTicker },
         { id: `${id}-no`, name: "No", shortName: "No", priceTenths: prices[1] ?? Math.max(1, 1000 - prices[0]), color: "#ff7ab6", badge: "NO", imageUrl: null, pin: true, marketTicker: chosen[0].market.ticker, seriesTicker },
       ]
     : chosen.map((row, index) => {
@@ -757,7 +851,11 @@ function kalshiQuestion(
     status: "open",
     closesAt: chosen[0].market.close_time || null,
     volume: kalshiVolume,
-    imageUrl: lookup(logos, subcategory)?.imageUrl || safeLogo(event.image_url) || outcomes.find((outcome) => outcome.imageUrl)?.imageUrl || null,
+    imageUrl:
+      lookup(logos, subcategory)?.imageUrl ||
+      safeLogo(event.image_url) ||
+      outcomes.find((outcome) => outcome.imageUrl)?.imageUrl ||
+      (/bitcoin|\bbtc\b/i.test(`${subcategory} ${event.title ?? ""}`) ? "/brand/bitcoin.svg" : null),
     source: "kalshi",
     externalId: event.event_ticker,
     featured: false,
@@ -795,6 +893,7 @@ export async function loadVenues(options: { books?: boolean; history?: boolean }
   const logos = new Map<string, Logo>();
   const questions: RemoteQuestion[] = [];
   const seen = new Set<string>();
+  seedLocalLogos(logos);
   await loadTeamLogos(logos).catch(() => undefined);
   await loadLeagueLogos(logos).catch(() => undefined);
 

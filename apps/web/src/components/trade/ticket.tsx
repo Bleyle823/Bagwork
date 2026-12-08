@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatAmerican, formatAsk, formatUsd } from "@/lib/money";
+import { formatQuote, formatUsd } from "@/lib/money";
+import { useOdds } from "./odds-pref";
 import { requestQuotes } from "@/lib/quotes";
 import type { QuestionView } from "@/lib/types";
 import { Crest } from "./bits";
@@ -43,7 +44,7 @@ export function Ticket({
     setOverrideId(undefined);
   }
   const outcomeId = overrideId ?? initialOutcomeId ?? fallbackId;
-  const [odds, setOdds] = useState<"cents" | "us">("us");
+  const [odds, setOdds] = useOdds();
   const [pole, setPole] = useState<"yes" | "no">("yes");
   const [amount, setAmount] = useState("0");
   const [limit, setLimit] = useState("50");
@@ -65,7 +66,7 @@ export function Ticket({
   const paired = question.outcomes.length === 2 && namedYesNo;
   const yesNo = !namedYesNo;
   function showPrice(tenths: number) {
-    return odds === "us" ? formatAmerican(tenths) : formatAsk(tenths);
+    return formatQuote(tenths, odds);
   }
   const quoted = pole === "no" ? complement(outcome.priceTenths) : outcome.priceTenths;
   const price = side === "buy" ? quoted : Math.max(1, quoted - 10);
@@ -301,11 +302,11 @@ export function Ticket({
           <p className="truncate text-sm font-medium">{outcome.name}</p>
         </div>
         <div className="flex rounded-lg bg-black/40 p-0.5 text-xs" role="group" aria-label="Odds">
-          <button type="button" aria-pressed={odds === "cents"} onClick={() => setOdds("cents")} className={`rounded-md px-2 py-1 ${odds === "cents" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
-            ¢
-          </button>
           <button type="button" aria-pressed={odds === "us"} onClick={() => setOdds("us")} className={`rounded-md px-2 py-1 ${odds === "us" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
             US
+          </button>
+          <button type="button" aria-pressed={odds === "uk"} onClick={() => setOdds("uk")} className={`rounded-md px-2 py-1 ${odds === "uk" ? "bg-[#2c2c32]" : "text-[#9a9aa6]"}`}>
+            UK
           </button>
         </div>
       </div>

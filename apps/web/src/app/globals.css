@@ -91,14 +91,16 @@ dialog::backdrop {
   animation: chart-draw 0.9s ease forwards;
 }
 
-@keyframes chart-shimmer {
-  from { transform: translateX(-120%); }
-  to { transform: translateX(420%); }
+@keyframes chart-line-glow {
+  0%,
+  100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
-.chart-shimmer {
-  animation: chart-shimmer 1.4s ease-in-out infinite;
+.chart-line-glow {
+  animation: chart-line-glow 1.6s ease-in-out infinite;
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   .chart-draw {
@@ -106,7 +108,8 @@ dialog::backdrop {
     stroke-dashoffset: 0;
   }
 
-  .chart-shimmer {
+  .chart-line-glow {
     animation: none;
+    opacity: 0.55;
   }
 }

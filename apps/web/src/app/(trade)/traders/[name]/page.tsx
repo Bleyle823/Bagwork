@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PnlChart } from "@/components/trade/chart";
 import { FollowButton } from "@/components/trade/follow-button";
+import { StatHeader, signedTone } from "@/components/trade/stat-header";
 import { isFollowing, traderProfile } from "@/lib/db";
 import { formatAsk, formatUsd, formatVol } from "@/lib/money";
 import { readSession } from "@/lib/session";
@@ -14,37 +15,27 @@ export default async function TraderPage({ params }: { params: Promise<{ name: s
   if (!trader) notFound();
   const session = await readSession().catch(() => null);
   const following = session ? await isFollowing(session.accountId, trader.name).catch(() => false) : false;
+  const positionsValue = trader.positions.reduce((sum, position) => sum + Math.floor((position.sharesMicro * position.priceTenths) / 1000), 0);
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <section aria-label="Trader" className="rounded-3xl border border-white/10 bg-[#1c1c20] p-5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-12 w-12 place-items-center rounded-full bg-[#2a2a30] text-sm">{trader.name.slice(0, 2).toUpperCase()}</span>
-          <div>
-            <h1 className="text-xl font-semibold">{trader.name}</h1>
-            <p className="text-sm text-[#9a9aa6]">{trader.followers} followers</p>
-          </div>
-        </div>
+    <div className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div>
+        <StatHeader
+          name={trader.name}
+          figures={[
+            { label: "Positions", value: formatUsd(positionsValue) },
+            { label: "Open stake", value: formatUsd(trader.openStakeMicro) },
+            { label: "PnL", value: formatUsd(trader.pnlMicro), tone: signedTone(trader.pnlMicro) },
+            { label: "Volume", value: formatVol(trader.volumeMicro) },
+          ]}
+        />
         {session && session.displayName.toLowerCase() === trader.name.toLowerCase() ? null : (
           <div className="mt-4">
             <FollowButton name={trader.name} following={following} />
           </div>
         )}
-        <dl className="mt-6 grid grid-cols-3 gap-2 text-sm">
-          <div>
-            <dt className="text-[#8d8d98]">Volume</dt>
-            <dd>{formatVol(trader.volumeMicro)}</dd>
-          </div>
-          <div>
-            <dt className="text-[#8d8d98]">Buys</dt>
-            <dd>{trader.buys}</dd>
-          </div>
-          <div>
-            <dt className="text-[#8d8d98]">Sells</dt>
-            <dd>{trader.sells}</dd>
-          </div>
-        </dl>
-      </section>
+        <p className="mt-3 text-sm text-[#9a9aa6]">{trader.followers} followers · {trader.buys} buys · {trader.sells} sells</p>
+      </div>
       <section>
         <div className="flex items-end justify-between">
           <div>

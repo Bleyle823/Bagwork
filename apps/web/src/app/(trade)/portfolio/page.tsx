@@ -33,8 +33,14 @@ export default async function PortfolioPage() {
   return (
     <PortfolioDesk
       signedIn={Boolean(session)}
+      name={session?.displayName || session?.email || "Portfolio"}
       cash={session?.cashMicro ?? 0}
       positionsValue={marked}
+      openStake={
+        book.positions.reduce((sum, position) => sum + position.costMicro, 0) +
+        openCombos.reduce((sum, combo) => sum + combo.stakeMicro, 0)
+      }
+      volumeMicro={chain?.volumeMicro || profile?.volumeMicro || 0}
       positions={[
         ...book.positions.map((position) => ({
           id: position.outcomeId,
@@ -42,6 +48,10 @@ export default async function PortfolioPage() {
           title: position.title,
           name: position.name,
           value: Math.floor((position.sharesMicro * position.priceTenths) / 1000),
+          imageUrl: position.imageUrl,
+          badge: position.badge,
+          color: position.color,
+          priceTenths: position.priceTenths,
         })),
         ...openCombos.map((combo) => ({
           id: combo.id,
@@ -49,6 +59,14 @@ export default async function PortfolioPage() {
           title: comboTitle(combo.legs),
           name: combo.legs.length === 0 ? "Indexed from the chain" : `${combo.makerName} · ${combo.legs.length} ${combo.legs.length === 1 ? "leg" : "legs"}`,
           detail: comboDetail(combo.legs),
+          legs: combo.legs.map((leg) => ({
+            title: leg.title,
+            name: leg.side === "no" && !leg.name.toLowerCase().startsWith("no ") ? `No ${leg.name}` : leg.name,
+            priceTenths: leg.priceTenths,
+            color: leg.color,
+            badge: leg.badge,
+            imageUrl: leg.imageUrl,
+          })),
           value: combo.payoutMicro,
           stake: combo.stakeMicro,
           status: combo.status,
@@ -64,6 +82,14 @@ export default async function PortfolioPage() {
           title: comboTitle(combo.legs),
           name: `Locked · ${combo.makerName}`,
           detail: comboDetail(combo.legs),
+          legs: combo.legs.map((leg) => ({
+            title: leg.title,
+            name: leg.side === "no" && !leg.name.toLowerCase().startsWith("no ") ? `No ${leg.name}` : leg.name,
+            priceTenths: leg.priceTenths,
+            color: leg.color,
+            badge: leg.badge,
+            imageUrl: leg.imageUrl,
+          })),
           value: combo.payoutMicro,
           stake: combo.stakeMicro,
           status: combo.status,

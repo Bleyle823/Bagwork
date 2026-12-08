@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PnlChart } from "./chart";
+import { Crest, LegTimeline } from "./bits";
 import { DepositDialog } from "./deposit";
+import { StatHeader, signedTone } from "./stat-header";
 import { WithdrawDialog } from "./withdraw";
 import { useWalletSigner } from "./appkit-bus";
 import { useSendTx } from "./send-chain";
 import { explorerTx } from "@/lib/explorer";
-import { formatUsd } from "@/lib/money";
+import { formatUsd, formatVol } from "@/lib/money";
 import { notifySessionUpdated } from "@/lib/session-sync";
 
 type Row = {
@@ -23,6 +25,11 @@ type Row = {
   status?: string;
   detail?: string;
   cashable?: boolean;
+  imageUrl?: string | null;
+  badge?: string;
+  color?: string;
+  priceTenths?: number;
+  legs?: { title?: string; name: string; priceTenths: number; color: string; badge: string; imageUrl?: string | null }[];
   lockSignature?: string | null;
   settleSignature?: string | null;
 };
@@ -31,8 +38,17 @@ const ranges = ["1D", "1W", "1M", "ALL"] as const;
 
 function RowBody({ row }: { row: Row }) {
   const lines = row.detail?.split("\n").filter(Boolean) ?? [];
+  if (row.legs && row.legs.length > 0) {
+    return (
+      <span className="min-w-0 flex-1">
+        <LegTimeline legs={row.legs} />
+      </span>
+    );
+  }
   return (
-    <span>
+    <span className="flex min-w-0 items-center gap-3">
+      {row.badge ? <Crest badge={row.badge} color={row.color || "#2a2a30"} image={row.imageUrl} /> : null}
+      <span>
       {row.href ? (
         <Link href={row.href}>
           <span className="block">{row.title}</span>
@@ -61,14 +77,18 @@ function RowBody({ row }: { row: Row }) {
           paid
         </a>
       ) : null}
+      </span>
     </span>
   );
 }
 
 export function PortfolioDesk({
   signedIn,
+  name = "Portfolio",
   cash,
   positionsValue,
+  openStake = 0,
+  volumeMicro = 0,
   positions,
   orders,
   history,
@@ -76,8 +96,11 @@ export function PortfolioDesk({
   pnlSeries = [],
 }: {
   signedIn: boolean;
+  name?: string;
   cash: number;
   positionsValue: number;
+  openStake?: number;
+  volumeMicro?: number;
   positions: Row[];
   orders: Row[];
   history: Row[];
@@ -151,19 +174,20 @@ export function PortfolioDesk({
 
   return (
     <div className="relative min-h-[calc(100vh-8rem)]">
-      <div className="mx-auto grid max-w-5xl gap-4 px-4 pt-8 md:grid-cols-2">
-        <section className="rounded-3xl border border-white/10 bg-[#1c1c20] p-5">
-          <p className="text-sm text-[#b7b7c2]">Portfolio</p>
-          <p className="mt-2 text-4xl font-semibold tracking-tight">{formatUsd(cash + positionsValue)}</p>
-          <div className="mt-6 flex justify-between text-sm text-[#b7b7c2]">
-            <div>Cash<p className="mt-1 text-base text-white">{formatUsd(cash)}</p></div>
-            <div className="text-right">Positions<p className="mt-1 text-base text-white">{formatUsd(positionsValue)}</p></div>
-          </div>
-          <div className="mt-6 flex gap-3">
-            <button type="button" onClick={() => setDeposit(true)} className="rounded-xl bg-[#7c6bff] px-8 py-2.5 text-sm font-medium text-white">Deposit</button>
-            <button type="button" className="rounded-xl bg-[#2a2a30] px-8 py-2.5 text-sm text-[#d7d7de]" onClick={() => setWithdraw(true)}>Withdraw</button>
-          </div>
-        </section>
+      <div className="mx-auto grid max-w-5xl gap-4 px-4 pt-8">
+        <StatHeader
+          name={name}
+          figures={[
+            { label: "Cash", value: formatUsd(cash) },
+            { label: "Open stake", value: formatUsd(openStake) },
+            { label: "PnL", value: formatUsd(pnl), tone: signedTone(pnl) },
+            { label: "Volume", value: formatVol(volumeMicro) },
+          ]}
+        />
+        <div className="flex gap-3">
+          <button type="button" onClick={() => setDeposit(true)} className="rounded-xl bg-[#7c6bff] px-8 py-2.5 text-sm font-medium text-white">Deposit</button>
+          <button type="button" className="rounded-xl bg-[#2a2a30] px-8 py-2.5 text-sm text-[#d7d7de]" onClick={() => setWithdraw(true)}>Withdraw</button>
+        </div>
         <section className="rounded-3xl border border-white/10 bg-[#1c1c20] p-5">
           <div className="flex items-center justify-between text-sm">
             <p className="text-[#b7b7c2]">Profit/Loss</p>
@@ -176,6 +200,7 @@ export function PortfolioDesk({
           <p className={`mt-2 text-4xl font-semibold ${pnl < 0 ? "text-[#ff8d97]" : "text-[#43ae53]"}`}>{formatUsd(pnl)}</p>
           <p className="text-sm text-[#8d8d98]">
             {range === "1D" ? "Past day" : range === "1W" ? "Past week" : range === "1M" ? "Past month" : "All time"}
+            {" · "}Positions {formatUsd(positionsValue)}
           </p>
           <div className="mt-4 h-16">
             <PnlChart points={pnlSeries.length ? pnlSeries : []} color={pnl < 0 ? "#ff8d97" : "#43ae53"} />

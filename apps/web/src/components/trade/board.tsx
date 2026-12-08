@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { LiveChanceChart } from "./market-live";
 import { Crest, Countdown, When } from "./bits";
-import { formatAsk, formatPct, formatUsd, formatVol } from "@/lib/money";
+import { localCrest } from "@/lib/logos";
+import { formatPct, formatQuote, formatUsd, formatVol } from "@/lib/money";
+import { useOdds } from "./odds-pref";
 import { PRIZE_ENDS_AT, PRIZE_POOL_MICRO } from "@/lib/catalog";
 import type { CandlePoint, QuestionView } from "@/lib/types";
 import { useAuth } from "./state";
@@ -20,13 +22,14 @@ function binary(question: QuestionView) {
 }
 
 export function MarketCard({ question }: { question: QuestionView }) {
+  const [odds] = useOdds();
   if (binary(question)) return <CryptoCard question={question} />;
   const rows = cardOutcomes(question);
   const match = question.kind === "match";
   return (
     <article className="rounded-2xl bg-[#272727] p-3.5">
       <Link href={`/markets/${question.slug}`} className="mb-3 flex gap-2">
-        <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
+        <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={localCrest(question.subcategory) || question.imageUrl} />
         <h3 className="text-sm font-medium leading-5">{question.title}</h3>
       </Link>
       <div className="space-y-1.5">
@@ -43,7 +46,7 @@ export function MarketCard({ question }: { question: QuestionView }) {
                   <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                   <span className="truncate">{outcome.name}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-2 font-medium">{formatPct(outcome.priceTenths)}</span>
+                <span className="flex shrink-0 items-center gap-2 font-medium">{formatQuote(outcome.priceTenths, odds)}</span>
               </span>
             </Link>
           ) : (
@@ -52,15 +55,13 @@ export function MarketCard({ question }: { question: QuestionView }) {
                 <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                 <span className="truncate">{outcome.name}</span>
               </span>
-              <span className="font-medium">{formatPct(outcome.priceTenths)}</span>
+              <span className="font-medium">{formatQuote(outcome.priceTenths, odds)}</span>
             </Link>
           ),
         )}
       </div>
       <div className="mt-3 flex items-center justify-between text-xs text-[#8d8d98]">
-        <span>
-          {question.source === "kalshi" ? "Kalshi" : "Polymarket"} · {formatVol(question.volumeMicro)} Vol.
-        </span>
+        <VenueLine source={question.source} volume={question.volumeMicro} />
         <span className={`inline-flex items-center gap-1.5 ${question.status === "live" || question.live ? "text-[#ff6b6b]" : ""}`}>
           {question.status === "live" || question.live ? <span className="h-1.5 w-1.5 rounded-full bg-[#ff4d4d]" /> : null}
           <When iso={question.closesAt} status={question.status} live={question.live} />
@@ -70,7 +71,22 @@ export function MarketCard({ question }: { question: QuestionView }) {
   );
 }
 
+function cardImage(question: QuestionView, fallback?: string | null) {
+  return localCrest(question.subcategory) || fallback || question.imageUrl || (/bitcoin/i.test(`${question.subcategory} ${question.title}`) ? localCrest("Bitcoin") : null);
+}
+
+function VenueLine({ source, volume }: { source: string; volume: number }) {
+  const kalshi = source === "kalshi";
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Crest badge={kalshi ? "KL" : "PM"} color={kalshi ? "#09c285" : "#2e5bff"} image={kalshi ? "/brand/kalshi.png" : "/brand/polymarket.png"} size={14} />
+      {kalshi ? "Kalshi" : "Polymarket"} · {formatVol(volume)} Vol.
+    </span>
+  );
+}
+
 export function CryptoCard({ question }: { question: QuestionView }) {
+  const [odds] = useOdds();
   const yes = question.outcomes.find((outcome) => /yes|up|above/i.test(outcome.name)) ?? question.outcomes[0];
   const no = question.outcomes.find((outcome) => outcome.id !== yes.id) ?? question.outcomes[1];
   const fast = question.frequency === "15m";
@@ -78,7 +94,7 @@ export function CryptoCard({ question }: { question: QuestionView }) {
     <article className="rounded-2xl bg-[#272727] p-3.5">
       <div className="flex items-start justify-between gap-3">
         <Link href={`/markets/${question.slug}`} className="flex min-w-0 gap-2">
-          <Crest badge={yes.badge} color={yes.color} image={yes.imageUrl || question.imageUrl} />
+          <Crest badge={yes.badge} color={yes.color} image={cardImage(question, yes.imageUrl)} />
           <span>
             <h3 className="text-sm font-medium leading-5">{fast ? question.title.replace(/\?$/, "") : question.title}</h3>
             {fast && question.meta?.spot ? <p className="text-xs text-[#9a9aa6]">Spot {question.meta.spot}</p> : null}
@@ -89,18 +105,16 @@ export function CryptoCard({ question }: { question: QuestionView }) {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
         <Link href={`/markets/${question.slug}?outcome=${yes.id}`} className="rounded-lg bg-[#222226] px-3 py-2 text-center">
-          {yes.name} {formatAsk(yes.priceTenths)}
+          {yes.name} {formatQuote(yes.priceTenths, odds)}
         </Link>
         {no ? (
           <Link href={`/markets/${question.slug}?outcome=${no.id}`} className="rounded-lg bg-[#3a2428] px-3 py-2 text-center text-[#ffb4bc]">
-            {no.name} {formatAsk(no.priceTenths)}
+            {no.name} {formatQuote(no.priceTenths, odds)}
           </Link>
         ) : null}
       </div>
       <div className="mt-3 flex justify-between text-xs text-[#8d8d98]">
-        <span>
-          {question.source === "kalshi" ? "Kalshi" : "Polymarket"} · {formatVol(question.volumeMicro)} Vol.
-        </span>
+        <VenueLine source={question.source} volume={question.volumeMicro} />
         <span className={`inline-flex items-center gap-1.5 ${question.status === "live" || question.live ? "text-[#ff6b6b]" : ""}`}>
           {question.status === "live" || question.live ? <span className="h-1.5 w-1.5 rounded-full bg-[#ff4d4d]" /> : null}
           <When iso={question.closesAt} status={question.status} live={question.live} />
@@ -302,7 +316,7 @@ export function HomeBoard({
         <section aria-label="Featured" className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_300px]">
           <div>
             <div className="mb-3 flex items-center gap-3">
-              <Crest badge={slide.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={slide.imageUrl} />
+              <Crest badge={slide.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={cardImage(slide)} />
               <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{slide.title}</h1>
             </div>
             <div className="space-y-2">

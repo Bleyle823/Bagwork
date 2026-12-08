@@ -6,7 +6,9 @@ import { Ticket } from "@/components/trade/ticket";
 import { getBookSnapshots, getCandles, getQuestion, getVenueTape, watchMarket } from "@/lib/db";
 import { venueOnlyBook } from "@/lib/venue-book";
 import { readSession } from "@/lib/session";
-import { formatAmerican, formatAsk, formatPct, formatUsd } from "@/lib/money";
+import { formatAsk, formatPct, formatUsd, formatVol } from "@/lib/money";
+import { OddsText } from "@/components/trade/odds-pref";
+import { localCrest } from "@/lib/logos";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,7 @@ export default async function MarketPage({
   const tape = venueTape.slice(0, 8);
   const listed = listedOutcomes;
   const tab = query.tab === "rules" ? "rules" : "comments";
+  const pair = question.kind === "match" ? teamPair(question.outcomes) : null;
 
   return (
     <div className="mx-auto grid max-w-[1180px] gap-6 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -68,8 +71,11 @@ export default async function MarketPage({
             <ShareButton />
           </span>
         </div>
+        {pair ? (
+          <MatchHeader left={pair[0]} right={pair[1]} kickoff={question.closesAt} volumeMicro={question.volumeMicro} source={question.source} live={question.live} />
+        ) : (
         <div className="mt-3 flex items-center gap-3">
-          <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={question.imageUrl} />
+          <Crest badge={question.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={localCrest(question.subcategory) || question.imageUrl || (/bitcoin/i.test(`${question.subcategory} ${question.title}`) ? localCrest("Bitcoin") : null)} />
           {question.live ? (
             <div className="flex flex-wrap items-end gap-6">
               <Score name={question.outcomes[0]?.name} badge={question.outcomes[0]?.badge} color={question.outcomes[0]?.color} image={question.outcomes[0]?.imageUrl} score={question.live.leftScore} chance={question.outcomes[0]?.priceTenths ?? 0} />
@@ -87,6 +93,7 @@ export default async function MarketPage({
             <h1 className="text-[32px] font-semibold tracking-tight">{question.title}</h1>
           )}
         </div>
+        )}
         {question.rewards ? <p className="mt-2 inline-flex rounded-full bg-[#1c1c20] px-2 py-1 text-xs text-[#d7d7de]">Rewards</p> : null}
         {question.live ? <p className="mt-2 text-sm text-[#9a9aa6]">{question.live.note}</p> : null}
         <MarketLive
@@ -120,13 +127,13 @@ export default async function MarketPage({
                     href={`/markets/${question.slug}?outcome=${outcome.id}`}
                     className="rounded-lg bg-[#328c44] px-3 py-1.5 text-sm font-medium text-white"
                   >
-                    Yes {formatAmerican(price)}
+                    Yes <OddsText tenths={price} />
                   </Link>
                   <Link
                     href={`/markets/${question.slug}?outcome=${outcome.id}`}
                     className="rounded-lg bg-[#6e3038] px-3 py-1.5 text-sm font-medium text-white"
                   >
-                    No {formatAmerican(noPrice)}
+                    No <OddsText tenths={noPrice} />
                   </Link>
                 </li>
               );
@@ -161,6 +168,65 @@ export default async function MarketPage({
       </div>
       <Ticket question={question} signedIn={Boolean(session)} cashMicro={session?.cashMicro ?? 0} initialOutcomeId={query.outcome} />
     </div>
+  );
+}
+
+function teamPair<T extends { name: string }>(outcomes: T[]): [T, T] | null {
+  const teams = outcomes.filter((outcome) => !/^(yes|no|draw|over|under|field|other)$/i.test(outcome.name.trim()));
+  if (teams.length !== 2) return null;
+  return [teams[0], teams[1]];
+}
+
+function kickoffLabel(iso: string | null) {
+  if (!iso) return "Kickoff";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Kickoff";
+  return date.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function MatchHeader({
+  left,
+  right,
+  kickoff,
+  volumeMicro,
+  source,
+  live,
+}: {
+  left: { name: string; badge: string; color: string; imageUrl: string | null };
+  right: { name: string; badge: string; color: string; imageUrl: string | null };
+  kickoff: string | null;
+  volumeMicro: number;
+  source: "polymarket" | "kalshi";
+  live: { period: string; clock: string; leftScore: number; rightScore: number } | null;
+}) {
+  return (
+    <header className="mt-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Crest badge={left.badge} color={left.color} image={left.imageUrl} size={44} />
+          <span className="truncate text-lg font-semibold">{left.name}</span>
+        </div>
+        <div className="px-2 text-center text-sm text-[#9a9aa6]">
+          {live ? (
+            <p className="text-2xl font-semibold tracking-tight text-white">
+              {live.leftScore}
+              <span className="px-2 text-[#8d8d98]">–</span>
+              {live.rightScore}
+            </p>
+          ) : (
+            <p>{kickoffLabel(kickoff)}</p>
+          )}
+          {live ? <p className="text-xs text-[#ff6b6b]">Live {live.period} {live.clock}</p> : null}
+        </div>
+        <div className="flex min-w-0 items-center justify-end gap-3">
+          <span className="truncate text-lg font-semibold">{right.name}</span>
+          <Crest badge={right.badge} color={right.color} image={right.imageUrl} size={44} />
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-[#9a9aa6]">
+        {formatVol(volumeMicro)} Vol. · {source === "kalshi" ? "Kalshi" : "Polymarket"}
+      </p>
+    </header>
   );
 }
 

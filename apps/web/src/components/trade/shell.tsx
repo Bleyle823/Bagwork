@@ -12,6 +12,7 @@ import { ChainPill } from "./demo-strip";
 import { pauseSessionSync, requestWalletDisconnect } from "./appkit-bus";
 import { notifySessionUpdated, onSessionUpdated } from "@/lib/session-sync";
 import { DepositDialog } from "./deposit";
+import { useOdds, type OddsStyle } from "./odds-pref";
 import { useAuth, useSession } from "./state";
 
 const tabs = [
@@ -31,8 +32,8 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [langOpen, setLangOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [odds, setOdds] = useOdds();
   const [copied, setCopied] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
   const [cashMicro, setCashMicro] = useState(session?.cashMicro ?? 0);
@@ -76,6 +77,17 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
   }, [menuOpen, session?.accountId]);
 
   useEffect(() => onSessionUpdated(pullSession), []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function close(event: MouseEvent) {
+      const target = event.target;
+      if (target instanceof Element && target.closest("[data-account-menu]")) return;
+      setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menuOpen]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -131,16 +143,6 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
           </button>
           <div className="ml-auto flex items-center gap-2">
             <ChainPill />
-            <div className="relative">
-              <button type="button" aria-label="Language" onClick={() => setLangOpen((open) => !open)} className="grid h-9 w-9 place-items-center rounded-full text-[#c8c8d0] hover:bg-white/5">
-                <Globe />
-              </button>
-              {langOpen ? (
-                <div className="absolute right-0 top-11 z-40 w-36 rounded-xl border border-white/10 bg-[#1c1c20] p-1 text-sm shadow-xl">
-                  <p className="rounded-lg bg-white/10 px-3 py-2">English</p>
-                </div>
-              ) : null}
-            </div>
             <button
               type="button"
               onClick={() => (session ? setDepositOpen(true) : openAuth())}
@@ -149,54 +151,29 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
               Deposit
             </button>
             {session ? (
-              <div className="relative">
+              <div className="relative" data-account-menu>
                 <button type="button" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)} className="max-w-[280px] truncate rounded-full bg-[#272727] px-3 py-1.5 text-sm">
-                  Test USDC {formatUsd(cashMicro)} · {session.email ?? session.displayName}
+                  Test USDC {formatUsd(cashMicro)} · {session.displayName || session.email}
                 </button>
                 {menuOpen ? (
-                  <div role="menu" className="absolute right-0 top-11 z-40 w-80 rounded-xl bg-[#272727] p-2 shadow-xl">
-                    <div className="flex items-center gap-2 px-2 py-2">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#3a3a42] text-[11px]">{(session.email ?? session.displayName).slice(0, 2).toUpperCase()}</span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{session.email ?? session.displayName}</span>
-                        {session.email && session.email !== session.displayName ? (
-                          <span className="block truncate text-xs text-[#8e8e98]">{session.displayName}</span>
-                        ) : null}
-                        <span className="block text-xs text-[#8e8e98]">Test USDC {formatUsd(cashMicro)}</span>
-                      </span>
-                    </div>
-                    <div className="mx-2 mb-2 rounded-lg bg-black/25 px-2 py-2">
-                      <a href={explorerAccount(session.address)} target="_blank" rel="noreferrer" className="block break-all font-mono text-[11px] leading-4 text-[#d7d7de] hover:text-white">
-                        {session.address}
-                      </a>
-                      <button
-                        type="button"
-                        className="mt-2 text-xs text-[#c4b6ff]"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(session.address).then(() => {
-                            setCopied(true);
-                            window.setTimeout(() => setCopied(false), 1500);
-                          });
-                        }}
-                      >
-                        {copied ? "Copied" : "Copy address"}
-                      </button>
-                    </div>
-                    <Link href="/portfolio" role="menuitem" onClick={() => setMenuOpen(false)} className="block rounded-lg px-2 py-2 text-sm hover:bg-white/5">
-                      Portfolio
-                    </Link>
-                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setDepositOpen(true); }} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5">
-                      Deposit
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="block w-full rounded-lg px-2 py-2 text-left text-sm text-[#8e8e98] hover:bg-white/5"
-                      onClick={signOut}
-                    >
-                      Sign out
-                    </button>
-                  </div>
+                  <AccountMenu
+                    session={session}
+                    copied={copied}
+                    odds={odds}
+                    onCopy={() => {
+                      void navigator.clipboard.writeText(session.address).then(() => {
+                        setCopied(true);
+                        window.setTimeout(() => setCopied(false), 1500);
+                      });
+                    }}
+                    onNavigate={() => setMenuOpen(false)}
+                    onDeposit={() => {
+                      setMenuOpen(false);
+                      setDepositOpen(true);
+                    }}
+                    onOdds={setOdds}
+                    onSignOut={signOut}
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -236,6 +213,145 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
         </form>
       </Modal>
     </div>
+  );
+}
+
+function traderHandle(session: SessionView) {
+  const name = session.displayName?.trim() ?? "";
+  if (!name || name.includes("@") || !/^[\w .'-]{2,24}$/.test(name)) return null;
+  return name;
+}
+
+function shorten(address: string) {
+  if (address.length <= 12) return address;
+  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+}
+
+function AccountMenu({
+  session,
+  copied,
+  odds,
+  onCopy,
+  onNavigate,
+  onDeposit,
+  onOdds,
+  onSignOut,
+}: {
+  session: SessionView;
+  copied: boolean;
+  odds: OddsStyle;
+  onCopy: () => void;
+  onNavigate: () => void;
+  onDeposit: () => void;
+  onOdds: (next: OddsStyle) => void;
+  onSignOut: () => void;
+}) {
+  const handle = traderHandle(session);
+  const name = session.displayName || session.email || "Account";
+  return (
+    <div role="menu" className="absolute right-0 top-12 z-40 w-[320px] rounded-2xl bg-[#1c1c1e] p-2 text-sm shadow-2xl">
+      <div className="flex items-center gap-3 px-2 py-2">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#3a3a42] text-xs font-medium">{name.slice(0, 2).toUpperCase()}</span>
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{name}</span>
+          {session.email ? <span className="block truncate text-xs text-[#9a9aa6]">{session.email}</span> : null}
+        </span>
+      </div>
+      <div className="mx-2 mb-2 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1.5">
+        <a href={explorerAccount(session.address)} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-mono text-xs text-[#d7d7de] hover:text-white">
+          {shorten(session.address)}
+        </a>
+        <button type="button" onClick={onCopy} className="text-xs text-[#c4b6ff]" aria-label="Copy address">
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <MenuLink href="/portfolio" icon={<PortfolioIcon />} label="Portfolio" onClick={onNavigate} />
+      <MenuButton icon={<DepositIcon />} label="Deposit" onClick={onDeposit} />
+      {handle ? <MenuLink href={`/traders/${encodeURIComponent(handle)}`} icon={<ProfileIcon />} label="Profile" onClick={onNavigate} /> : null}
+      <div className="flex h-11 items-center gap-3 rounded-xl px-3 text-[#d7d7de]">
+        <Globe />
+        <span className="flex-1">Language</span>
+        <span className="text-[#9a9aa6]">English</span>
+      </div>
+      <div className="flex h-11 items-center gap-3 rounded-xl px-3">
+        <OddsIcon />
+        <span className="flex-1">Odds</span>
+        <span className="flex rounded-lg bg-black/40 p-0.5 text-xs" role="group" aria-label="Odds">
+          <button type="button" aria-pressed={odds === "us"} onClick={() => onOdds("us")} className={`rounded-md px-2 py-1 ${odds === "us" ? "bg-[#2c2c32] text-white" : "text-[#9a9aa6]"}`}>
+            American
+          </button>
+          <button type="button" aria-pressed={odds === "uk"} onClick={() => onOdds("uk")} className={`rounded-md px-2 py-1 ${odds === "uk" ? "bg-[#2c2c32] text-white" : "text-[#9a9aa6]"}`}>
+            UK
+          </button>
+        </span>
+      </div>
+      <button type="button" role="menuitem" onClick={onSignOut} className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[#ff8d97] hover:bg-white/5">
+        <SignOutIcon />
+        Disconnect
+      </button>
+    </div>
+  );
+}
+
+function MenuLink({ href, icon, label, onClick }: { href: string; icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <Link href={href} role="menuitem" onClick={onClick} className="flex h-11 items-center gap-3 rounded-xl px-3 hover:bg-white/5">
+      {icon}
+      {label}
+    </Link>
+  );
+}
+
+function MenuButton({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button type="button" role="menuitem" onClick={onClick} className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-white/5">
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function PortfolioIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  );
+}
+
+function DepositIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M12 3v12M7 11l5 5 5-5" />
+      <path d="M4 21h16" />
+    </svg>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <circle cx="12" cy="8" r="3.2" />
+      <path d="M5 19.2c1.4-3 3.8-4.4 7-4.4s5.6 1.4 7 4.4" />
+    </svg>
+  );
+}
+
+function OddsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M7 7h.01M17 17h.01M7 17 17 7" />
+    </svg>
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M10 7V5a2 2 0 0 1 2-2h7v18h-7a2 2 0 0 1-2-2v-2" />
+      <path d="M4 12h11M12 8l4 4-4 4" />
+    </svg>
   );
 }
 

@@ -39,6 +39,50 @@ export function formatAmerican(tenths: number): string {
   return `+${Math.round(((1 - p) / p) * 100)}`;
 }
 
+function gcd(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y) {
+    const next = x % y;
+    x = y;
+    y = next;
+  }
+  return x || 1;
+}
+
+/** UK fractional odds from the same price tenths as formatAmerican. 640 tenths (64¢) is 9/16. */
+export function formatFractional(tenths: number): string {
+  const price = Math.min(990, Math.max(10, Math.round(tenths)));
+  let num = 1000 - price;
+  let den = price;
+  const divisor = gcd(num, den);
+  num /= divisor;
+  den /= divisor;
+  if (den > 20) {
+    const ratio = num / den;
+    let bestN = num;
+    let bestD = den;
+    let bestErr = Infinity;
+    for (let candidate = 1; candidate <= 16; candidate++) {
+      const next = Math.max(1, Math.round(ratio * candidate));
+      const err = Math.abs(next / candidate - ratio);
+      if (err < bestErr) {
+        bestErr = err;
+        bestN = next;
+        bestD = candidate;
+      }
+    }
+    const reduced = gcd(bestN, bestD);
+    num = bestN / reduced;
+    den = bestD / reduced;
+  }
+  return `${num}/${den}`;
+}
+
+export function formatQuote(tenths: number, style: "us" | "uk"): string {
+  return style === "uk" ? formatFractional(tenths) : formatAmerican(tenths);
+}
+
 export function formatMult(mult: number): string {
   if (!Number.isFinite(mult)) return "—";
   return `${mult.toFixed(2)}x`;

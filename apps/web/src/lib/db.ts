@@ -840,6 +840,9 @@ export async function traderProfile(name: string) {
     pnlMicro: series[series.length - 1] ?? 0,
     series,
     positions: book.positions,
+    openStakeMicro:
+      book.positions.reduce((sum, position) => sum + position.costMicro, 0) +
+      book.combos.filter((combo) => combo.status === "open" || combo.status === "executed").reduce((sum, combo) => sum + combo.stakeMicro, 0),
     activity: fills.rows.map((fill) => ({
       id: fill.id as string,
       side: fill.side as string,
@@ -1730,7 +1733,7 @@ export async function portfolio(accountId: string): Promise<{
 }> {
   await ready();
   const positions = await pool.query(
-    `SELECT s.*, o.name, o.price_tenths, q.id AS question_id, q.slug, q.title
+    `SELECT s.*, o.name, o.price_tenths, o.image_url, o.badge, o.color, q.id AS question_id, q.slug, q.title
      FROM share_positions s
      JOIN outcomes o ON o.id = s.outcome_id
      JOIN questions q ON q.id = o.question_id
@@ -1759,6 +1762,10 @@ export async function portfolio(accountId: string): Promise<{
   const indexed = await chainLocksFor(accountId);
   const indexedSignatures = new Set(indexed.filter((row) => row.in_book).map((row) => row.signature));
   const chainOnly = indexed.filter((row) => !row.in_book);
+  const painted = await paintCrests([
+    ...combos.rows.map((row) => (Array.isArray(row.legs) ? row.legs : []) as ComboView["legs"]),
+    ...quotes.rows.map((row) => (Array.isArray(row.legs) ? row.legs : []) as ComboView["legs"]),
+  ]).catch(() => null);
   return {
     positions: positions.rows.map((row) => ({
       outcomeId: row.outcome_id,
@@ -1769,6 +1776,9 @@ export async function portfolio(accountId: string): Promise<{
       sharesMicro: Number(row.shares_micro),
       costMicro: Number(row.cost_micro),
       priceTenths: row.price_tenths,
+      imageUrl: row.image_url ?? null,
+      badge: row.badge ?? "",
+      color: row.color ?? "#2a2a30",
     })),
     orders: orders.rows.map((row) => ({
       id: row.id,
@@ -1782,17 +1792,17 @@ export async function portfolio(accountId: string): Promise<{
       remainingMicro: Number(row.remaining_micro),
       reservedMicro: Number(row.reserved_micro),
     })),
-    quotes: quotes.rows.map((row) => ({
+    quotes: quotes.rows.map((row, index) => ({
       id: row.id,
       status: row.status,
       stakeMicro: Number(row.bet_micro),
       userCostMicro: Number(row.user_cost_micro),
       feeMicro: Number(row.fee_micro),
       expiresAt: new Date(row.expires_at).toISOString(),
-      legs: row.legs,
+      legs: painted?.[combos.rows.length + index] ?? row.legs,
     })),
     combos: [
-      ...combos.rows.map((row) => ({
+      ...combos.rows.map((row, index) => ({
         id: row.id,
         stakeMicro: Number(row.stake_micro),
         payoutMicro: Number(row.payout_micro),
@@ -1804,7 +1814,7 @@ export async function portfolio(accountId: string): Promise<{
         lockSignature: row.lock_signature ?? null,
         settleSignature: row.settle_signature ?? null,
         onChain: indexedSignatures.has(String(row.lock_signature ?? "")),
-        legs: row.legs,
+        legs: painted?.[index] ?? row.legs,
       })),
       ...chainOnly.map((row) => ({
         id: `chain-${row.signature}`,
@@ -1822,6 +1832,14 @@ export async function portfolio(accountId: string): Promise<{
       })),
     ],
   };
+}
+
+async function paintCrests(groups: ComboView["legs"][]): Promise<ComboView["legs"][]> {
+  const ids = [...new Set(groups.flatMap((legs) => legs.map((leg) => leg.outcomeId).filter(Boolean)))];
+  if (ids.length === 0) return groups;
+  const result = await pool.query(`SELECT id, image_url FROM outcomes WHERE id = ANY($1::text[])`, [ids]);
+  const images = new Map(result.rows.map((row) => [row.id as string, (row.image_url as string | null) ?? null]));
+  return groups.map((legs) => legs.map((leg) => ({ ...leg, imageUrl: leg.imageUrl ?? images.get(leg.outcomeId) ?? null })));
 }
 
 async function chainLocksFor(accountId: string) {
