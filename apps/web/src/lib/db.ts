@@ -3,11 +3,25 @@ import { join } from "path";
 import { randomUUID } from "crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { chainStatus, looksLikeSolanaAddress } from "./chain-status";
+
+async function loadChain() {
+  return import("./chain");
+}
 import { HOUSE_ADDRESS, HOUSE_ID } from "./catalog";
-import { loadVenues, type RemoteQuestion } from "@bagwork/venues";
-import { execute, type Book, type Resting, type Snap } from "@bagwork/engine";
+import type { RemoteQuestion } from "@bagwork/venues";
 import { dollarsToMicro } from "./money";
-import { cashoutBid, exclusionOverlap, legTenths, quoteCombo, takerFee, type QuoteLeg } from "@bagwork/engine";
+import {
+  cashoutBid,
+  comboWindowOpen,
+  exclusionOverlap,
+  legTenths,
+  quoteCombo,
+  settleKind,
+  takerFee,
+  twoSided,
+  type QuoteLeg,
+} from "@bagwork/engine";
 import type {
   BoardQuery,
   CandlePoint,
@@ -17,6 +31,7 @@ import type {
   OutcomeView,
   PositionView,
   QuestionView,
+  QuoteRequestView,
   SessionView,
 } from "./types";
 
@@ -71,8 +86,20 @@ function localPool(): Pool {
 }
 
 const remotePool = connectionString ? new Pool(poolOptions(connectionString)) : null;
+if (remotePool) {
+  remotePool.on("error", (error) => {
+    console.error("bagwork pg", error instanceof Error ? error.message : "error");
+  });
+}
 let filePool: Pool | null = null;
-let pendingRemote: Promise<void> | null = null;
+type BootStore = { pending: Promise<void> | null; done: boolean };
+const bootStore = (globalThis as typeof globalThis & { __bagworkBoot?: BootStore }).__bagworkBoot ?? {
+  pending: null,
+  done: false,
+};
+if (!(globalThis as typeof globalThis & { __bagworkBoot?: BootStore }).__bagworkBoot) {
+  (globalThis as typeof globalThis & { __bagworkBoot?: BootStore }).__bagworkBoot = bootStore;
+}
 
 function getPool(): Pool {
   if (remotePool) return remotePool;
@@ -116,29 +143,128 @@ function rethrow(error: unknown): never {
   throw new Error("The book is unavailable.");
 }
 
-let rolledAt = 0;
+let rfqReady = false;
+
+function migrationDir() {
+  const dirs = [
+    join(process.cwd(), "migrations"),
+    join(process.cwd(), "apps/web/migrations"),
+    join(process.cwd(), "../../migrations"),
+  ];
+  const dir = dirs.find((path) => existsSync(join(path, "001_init.sql")));
+  if (!dir) throw new Error("migrations/001_init.sql is missing");
+  return dir;
+}
+
+async function applySqlFile(client: PoolClient | Pool, name: string) {
+  const path = join(migrationDir(), name);
+  if (!existsSync(path)) return;
+  for (const statement of splitSql(readFileSync(path, "utf8"))) {
+    await client.query(statement);
+  }
+}
 
 async function bootstrap() {
-  const candidates = [
-    join(process.cwd(), "migrations/001_init.sql"),
-    join(process.cwd(), "apps/web/migrations/001_init.sql"),
-    join(process.cwd(), "../../migrations/001_init.sql"),
-  ];
-  const sqlPath = candidates.find((path) => existsSync(path));
-  if (!sqlPath) throw new Error("migrations/001_init.sql is missing");
-  const sql = readFileSync(sqlPath, "utf8");
+  if (remotePool) {
+    try {
+      await pool.query(`SELECT 1 FROM questions LIMIT 1`);
+      const client = await pool.connect();
+      try {
+        await ensureHouse(client);
+      } finally {
+        client.release();
+      }
+      await ensureAccountIdentities();
+      rfqReady = true;
+      indexerReady = true;
+      bootStore.done = true;
+      return;
+    } catch {
+      /* empty remote — run SQL migrations below */
+    }
+  }
   const client = await pool.connect();
   try {
-    for (const statement of splitSql(sql)) {
-      await client.query(statement);
-    }
+    await applySqlFile(client, "001_init.sql");
+    await applySqlFile(client, "002_rfq.sql");
+    await applySqlFile(client, "003_indexer.sql");
+    await applySqlFile(client, "004_maker.sql");
+    await applySqlFile(client, "005_account_identities.sql");
+    await applySqlFile(client, "006_substreams_chain.sql");
+    await applySqlFile(client, "007_drop_goldsky_schema.sql");
     await ensureHouse(client);
+    rfqReady = true;
+    indexerReady = true;
+    identitiesReady = true;
+    bootStore.done = true;
   } finally {
     client.release();
   }
 }
 
+async function ensureRfq() {
+  if (rfqReady) return;
+  try {
+    await pool.query(`SELECT 1 FROM quote_requests LIMIT 0`);
+    rfqReady = true;
+  } catch {
+    const client = await pool.connect();
+    try {
+      await applySqlFile(client, "002_rfq.sql");
+      await applySqlFile(client, "004_maker.sql");
+      rfqReady = true;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+let indexerReady = false;
+
+let identitiesReady = false;
+
+async function ensureAccountIdentities() {
+  if (identitiesReady) return;
+  try {
+    await pool.query(`SELECT 1 FROM account_identities LIMIT 0`);
+    identitiesReady = true;
+  } catch {
+    const client = await pool.connect();
+    try {
+      await applySqlFile(client, "005_account_identities.sql");
+      identitiesReady = true;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+async function ensureIndexer() {
+  if (indexerReady) return;
+  try {
+    await pool.query(`SELECT 1 FROM book_snapshots LIMIT 0`);
+    indexerReady = true;
+  } catch {
+    const client = await pool.connect();
+    try {
+      await applySqlFile(client, "003_indexer.sql");
+      await applySqlFile(client, "004_maker.sql");
+      await applySqlFile(client, "006_substreams_chain.sql");
+      await applySqlFile(client, "007_drop_goldsky_schema.sql");
+      indexerReady = true;
+    } finally {
+      client.release();
+    }
+  }
+}
+
 export async function ready() {
+  if (bootStore.done) {
+    await ensureRfq();
+    await ensureIndexer();
+    await ensureAccountIdentities();
+    return;
+  }
   const local = remotePool ? null : book();
   if (local) {
     if (!local.ready) {
@@ -148,23 +274,17 @@ export async function ready() {
       });
     }
     await local.ready;
-  } else if (!pendingRemote) {
-    pendingRemote = bootstrap().catch((error) => {
-      pendingRemote = null;
-      throw error;
-    });
-    await pendingRemote;
   } else {
-    await pendingRemote;
-  }
-  if (Date.now() - rolledAt > 20_000) {
-    rolledAt = Date.now();
-    try {
-      await syncMarkets();
-    } catch (error) {
-      console.error("bagwork venues", error instanceof Error ? error.name : "error");
+    if (!bootStore.pending) {
+      bootStore.pending = bootstrap().catch((error) => {
+        bootStore.pending = null;
+        throw error;
+      });
     }
+    await bootStore.pending;
   }
+  await ensureRfq();
+  await ensureIndexer();
 }
 
 async function ensureHouse(client: PoolClient) {
@@ -177,16 +297,151 @@ async function ensureHouse(client: PoolClient) {
 }
 
 
-let syncedAt = 0;
-let syncing: Promise<void> | null = null;
+
+async function writeQuestion(client: PoolClient, question: RemoteQuestion) {
+  await client.query(
+    `INSERT INTO questions (id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, image_url, source, external_id, meta)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,$10,$11,$12,$13,$14,$15::jsonb)
+     ON CONFLICT (id) DO UPDATE SET
+       title = EXCLUDED.title,
+       category = EXCLUDED.category,
+       subcategory = EXCLUDED.subcategory,
+       kind = EXCLUDED.kind,
+       status = EXCLUDED.status,
+       closes_at = EXCLUDED.closes_at,
+       volume_micro = GREATEST(questions.volume_micro, EXCLUDED.volume_micro),
+       frequency = EXCLUDED.frequency,
+       featured = EXCLUDED.featured,
+       image_url = EXCLUDED.image_url,
+       source = EXCLUDED.source,
+       external_id = EXCLUDED.external_id,
+       meta = EXCLUDED.meta`,
+    [
+      question.id,
+      question.slug,
+      question.title,
+      question.category,
+      question.subcategory,
+      question.kind,
+      question.status,
+      question.closesAt ? new Date(question.closesAt) : null,
+      Math.round(question.volume * 1_000_000),
+      question.frequency,
+      question.featured,
+      question.imageUrl,
+      question.source,
+      question.externalId,
+      JSON.stringify({
+        exclusionKeys: question.exclusionKeys ?? [`fam:${question.source}:${question.externalId}`, question.id],
+        venues: Object.fromEntries(
+          question.outcomes.map((outcome) => [
+            outcome.id,
+            {
+              venue: question.source,
+              marketTicker: outcome.marketTicker || question.externalId,
+              tokenId: outcome.tokenId ?? null,
+              seriesTicker: outcome.seriesTicker ?? null,
+              bids: outcome.book?.bids ?? [],
+              asks: outcome.book?.asks ?? [],
+            },
+          ]),
+        ),
+      }),
+    ],
+  );
+  for (const [index, outcome] of question.outcomes.entries()) {
+    await client.query(
+      `INSERT INTO outcomes (id, question_id, name, short_name, price_tenths, color, sort_order, badge, pin, image_url)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         short_name = EXCLUDED.short_name,
+         price_tenths = EXCLUDED.price_tenths,
+         color = EXCLUDED.color,
+         sort_order = EXCLUDED.sort_order,
+         badge = EXCLUDED.badge,
+         pin = EXCLUDED.pin,
+         image_url = EXCLUDED.image_url`,
+      [outcome.id, question.id, outcome.name, outcome.shortName, outcome.priceTenths, outcome.color, index, outcome.badge, outcome.pin, outcome.imageUrl],
+    );
+    await client.query(
+      `INSERT INTO share_positions (account_id, outcome_id, shares_micro, cost_micro)
+       VALUES ($1,$2,$3,0)
+       ON CONFLICT (account_id, outcome_id) DO NOTHING`,
+      [HOUSE_ID, outcome.id, 2_000_000_000_000],
+    );
+    await client.query(
+      `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, date_trunc('minute', now()), $2)
+       ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
+      [outcome.id, outcome.priceTenths],
+    );
+    for (const sample of outcome.history ?? []) {
+      await client.query(
+        `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, $2, $3)
+         ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
+        [outcome.id, new Date(sample.ts), sample.priceTenths],
+      );
+    }
+    if (outcome.book) {
+      await client.query(
+        `INSERT INTO book_snapshots (outcome_id, venue, token_id, captured_at, bids, asks, mid_tenths)
+         VALUES ($1,$2,$3,now(),$4::jsonb,$5::jsonb,$6)
+         ON CONFLICT (outcome_id) DO UPDATE SET
+           captured_at = now(),
+           bids = EXCLUDED.bids,
+           asks = EXCLUDED.asks,
+           mid_tenths = EXCLUDED.mid_tenths,
+           token_id = COALESCE(EXCLUDED.token_id, book_snapshots.token_id)`,
+        [
+          outcome.id,
+          question.source,
+          outcome.tokenId ?? outcome.marketTicker ?? null,
+          JSON.stringify(outcome.book.bids),
+          JSON.stringify(outcome.book.asks),
+          outcome.priceTenths,
+        ],
+      );
+    }
+  }
+}
 
 async function writeMarkets(questions: RemoteQuestion[]) {
-  await withTx(async (client) => {
+  let client = await pool.connect();
+  const reconnect = async () => {
+    try {
+      client.release();
+    } catch {
+      /* already dropped */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    client = await pool.connect();
+  };
+  try {
     await ensureHouse(client);
-    await client.query(`DELETE FROM questions WHERE source IS NULL OR source = 'catalog'`);
+    await client.query(`UPDATE questions SET featured = false WHERE featured = true`);
+    let written = 0;
+    for (const question of questions) {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          await writeQuestion(client, question);
+          written += 1;
+          if (written === 1 || written % 10 === 0) console.log(`bagwork seed ${written}/${questions.length}`);
+          break;
+        } catch (error) {
+          if (attempt === 4) {
+            console.error("bagwork seed", question.id, error instanceof Error ? error.message : "error");
+            break;
+          }
+          await reconnect();
+        }
+      }
+    }
+    console.log(`bagwork seed wrote ${written}/${questions.length}`);
+    const ids = questions.map((question) => question.id);
     await client.query(
       `DELETE FROM questions q
-       WHERE q.source IN ('polymarket', 'kalshi')
+       WHERE (q.source IS NULL OR q.source = 'catalog' OR q.source IN ('polymarket', 'kalshi'))
+         AND NOT (q.id = ANY($2::text[]))
          AND NOT EXISTS (
            SELECT 1 FROM share_positions s
            JOIN outcomes o ON o.id = s.outcome_id
@@ -195,104 +450,18 @@ async function writeMarkets(questions: RemoteQuestion[]) {
          AND NOT EXISTS (
            SELECT 1 FROM orders r WHERE r.question_id = q.id AND r.status = 'open'
          )`,
-      [HOUSE_ID],
+      [HOUSE_ID, ids],
     );
-    await client.query(`UPDATE questions SET featured = false WHERE featured = true`);
-    for (const question of questions) {
-      await client.query(
-        `INSERT INTO questions (id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, image_url, source, external_id, meta)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,$10,$11,$12,$13,$14,$15::jsonb)
-         ON CONFLICT (id) DO UPDATE SET
-           title = EXCLUDED.title,
-           category = EXCLUDED.category,
-           subcategory = EXCLUDED.subcategory,
-           kind = EXCLUDED.kind,
-           status = EXCLUDED.status,
-           closes_at = EXCLUDED.closes_at,
-           volume_micro = GREATEST(questions.volume_micro, EXCLUDED.volume_micro),
-           frequency = EXCLUDED.frequency,
-           featured = EXCLUDED.featured,
-           image_url = EXCLUDED.image_url,
-           source = EXCLUDED.source,
-           external_id = EXCLUDED.external_id,
-           meta = EXCLUDED.meta`,
-        [
-          question.id,
-          question.slug,
-          question.title,
-          question.category,
-          question.subcategory,
-          question.kind,
-          question.status,
-          question.closesAt ? new Date(question.closesAt) : null,
-          Math.round(question.volume * 1_000_000),
-          question.frequency,
-          question.featured,
-          question.imageUrl,
-          question.source,
-          question.externalId,
-          JSON.stringify({ exclusionKeys: question.exclusionKeys ?? [question.id] }),
-        ],
-      );
-      for (const [index, outcome] of question.outcomes.entries()) {
-        await client.query(
-          `INSERT INTO outcomes (id, question_id, name, short_name, price_tenths, color, sort_order, badge, pin, image_url)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-           ON CONFLICT (id) DO UPDATE SET
-             name = EXCLUDED.name,
-             short_name = EXCLUDED.short_name,
-             price_tenths = EXCLUDED.price_tenths,
-             color = EXCLUDED.color,
-             sort_order = EXCLUDED.sort_order,
-             badge = EXCLUDED.badge,
-             pin = EXCLUDED.pin,
-             image_url = EXCLUDED.image_url`,
-          [outcome.id, question.id, outcome.name, outcome.shortName, outcome.priceTenths, outcome.color, index, outcome.badge, outcome.pin, outcome.imageUrl],
-        );
-        await client.query(
-          `INSERT INTO share_positions (account_id, outcome_id, shares_micro, cost_micro)
-           VALUES ($1,$2,$3,0)
-           ON CONFLICT (account_id, outcome_id) DO NOTHING`,
-          [HOUSE_ID, outcome.id, 2_000_000_000_000],
-        );
-        await client.query(
-          `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, date_trunc('minute', now()), $2)
-           ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
-          [outcome.id, outcome.priceTenths],
-        );
-        for (const sample of outcome.history ?? []) {
-          await client.query(
-            `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, $2, $3)
-             ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
-            [outcome.id, new Date(sample.ts), sample.priceTenths],
-          );
-        }
-        await client.query(
-          `DELETE FROM candles WHERE outcome_id = $1 AND ts < (
-             SELECT ts FROM candles WHERE outcome_id = $1 ORDER BY ts DESC OFFSET 48 LIMIT 1
-           )`,
-          [outcome.id],
-        );
-      }
-    }
-  });
+  } finally {
+    client.release();
+  }
 }
 
-async function syncMarkets() {
-  if (Date.now() - syncedAt < 90_000) return;
-  if (syncing) return syncing;
-  syncing = (async () => {
-    const questions = await loadVenues();
-    if (questions.length === 0) {
-      syncedAt = Date.now() - 45_000;
-      return;
-    }
-    await writeMarkets(questions);
-    syncedAt = Date.now();
-  })().finally(() => {
-    syncing = null;
-  });
-  await syncing;
+export async function seedVenues() {
+  await ready();
+  const { loadVenues } = await import("@bagwork/venues");
+  const questions = await loadVenues();
+  if (questions.length) await writeMarkets(questions);
 }
 
 function mapOutcome(row: QueryResultRow): OutcomeView {
@@ -311,6 +480,10 @@ function mapOutcome(row: QueryResultRow): OutcomeView {
 }
 
 function mapQuestion(row: QueryResultRow, outcomes: OutcomeView[]): QuestionView {
+  const source = row.source === "kalshi" ? "kalshi" : "polymarket";
+  const fromKeys = Array.isArray(row.exclusion_keys) ? (row.exclusion_keys as unknown[]).map(String) : [];
+  const fromMeta = Array.isArray(row.meta?.exclusionKeys) ? (row.meta.exclusionKeys as string[]).map(String) : [];
+  const stored = fromKeys.length ? fromKeys : fromMeta;
   return {
     id: row.id,
     slug: row.slug,
@@ -328,6 +501,8 @@ function mapQuestion(row: QueryResultRow, outcomes: OutcomeView[]): QuestionView
     live: row.live,
     meta: row.meta,
     imageUrl: row.image_url ?? null,
+    source,
+    exclusionKeys: stored.length ? stored : [row.id, `fam:${source}:${row.external_id || row.id}`],
     outcomes,
   };
 }
@@ -349,10 +524,24 @@ async function hydrate(rows: QueryResultRow[]): Promise<QuestionView[]> {
 }
 
 const CATEGORIES = new Set(["sports", "esports", "crypto", "economics", "finance"]);
+const LIST_TTL_MS = 15_000;
+const listMemo = new Map<string, { at: number; value: Promise<QuestionView[]> }>();
 
 export async function listQuestions(filter: BoardQuery = {}): Promise<QuestionView[]> {
+  const key = JSON.stringify(filter);
+  const hit = listMemo.get(key);
+  if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit.value;
+  const value = listQuestionsFresh(filter).catch((error) => {
+    listMemo.delete(key);
+    throw error;
+  });
+  listMemo.set(key, { at: Date.now(), value });
+  return value;
+}
+
+async function listQuestionsFresh(filter: BoardQuery = {}): Promise<QuestionView[]> {
   await ready();
-  const where: string[] = [];
+  const where: string[] = ["status IN ('open', 'live')", "closes_at IS NOT NULL", "closes_at > now()"];
   const params: unknown[] = [];
   if (filter.category && CATEGORIES.has(filter.category)) {
     params.push(filter.category);
@@ -371,6 +560,10 @@ export async function listQuestions(filter: BoardQuery = {}): Promise<QuestionVi
     params.push(filter.q.replace(/[%_\\]/g, "").slice(0, 80));
     where.push(`(title ILIKE '%' || $${params.length} || '%' OR subcategory ILIKE '%' || $${params.length} || '%')`);
   }
+  if (filter.venue === "kalshi" || filter.venue === "polymarket") {
+    params.push(filter.venue);
+    where.push(`source = $${params.length}`);
+  }
   if (filter.closing === "today") where.push(`closes_at < now() + interval '18 hours'`);
   if (filter.closing === "24h") where.push(`closes_at < now() + interval '24 hours'`);
   if (filter.closing === "week") where.push(`closes_at < now() + interval '7 days'`);
@@ -382,7 +575,10 @@ export async function listQuestions(filter: BoardQuery = {}): Promise<QuestionVi
         : "volume_micro DESC";
   try {
     const result = await pool.query(
-      `SELECT * FROM questions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY featured DESC, ${order}`,
+      `SELECT id, slug, title, category, subcategory, kind, status, closes_at, volume_micro, rewards, frequency, featured, blurb, image_url, source, external_id, meta->'exclusionKeys' AS exclusion_keys
+       FROM questions ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+       ORDER BY featured DESC, ${order}
+       LIMIT 200`,
       params,
     );
     return hydrate(result.rows);
@@ -402,18 +598,100 @@ export async function getQuestion(slug: string): Promise<QuestionView | null> {
   }
 }
 
-export async function getCandles(outcomeIds: string[]): Promise<CandlePoint[]> {
+const CANDLE_WINDOWS: Record<string, string | null> = {
+  "1h": "1 hour",
+  "6h": "6 hours",
+  "1d": "1 day",
+  "1w": "7 days",
+  all: null,
+  max: null,
+};
+
+export async function getCandles(outcomeIds: string[], range = "1d"): Promise<CandlePoint[]> {
   await ready();
   if (outcomeIds.length === 0) return [];
-  const result = await pool.query(
-    `SELECT outcome_id, ts, price_tenths FROM candles WHERE outcome_id = ANY($1::text[]) ORDER BY ts`,
-    [outcomeIds],
-  );
+  const window = range in CANDLE_WINDOWS ? CANDLE_WINDOWS[range] : "1 day";
+  const result = window
+    ? await pool.query(
+        `SELECT outcome_id, ts, price_tenths FROM candles
+         WHERE outcome_id = ANY($1::text[]) AND ts >= now() - $2::interval
+         ORDER BY ts`,
+        [outcomeIds, window],
+      )
+    : await pool.query(
+        `SELECT outcome_id, ts, price_tenths FROM (
+           SELECT outcome_id, ts, price_tenths,
+             row_number() OVER (PARTITION BY outcome_id ORDER BY ts DESC) AS n
+           FROM candles WHERE outcome_id = ANY($1::text[])
+         ) ranked WHERE n <= 1500
+         ORDER BY ts`,
+        [outcomeIds],
+      );
   return result.rows.map((row) => ({
     outcomeId: row.outcome_id,
     ts: new Date(row.ts).toISOString(),
     priceTenths: row.price_tenths,
   }));
+}
+
+export async function getBookSnapshots(outcomeIds: string[]) {
+  await ready();
+  if (outcomeIds.length === 0) return {};
+  try {
+    const result = await pool.query(
+      `SELECT outcome_id, bids, asks, mid_tenths FROM book_snapshots WHERE outcome_id = ANY($1::text[])`,
+      [outcomeIds],
+    );
+    return Object.fromEntries(
+      result.rows.map((row) => [
+        row.outcome_id as string,
+        {
+          bids: (row.bids ?? []) as { price: number; qty: number }[],
+          asks: (row.asks ?? []) as { price: number; qty: number }[],
+          mid: row.mid_tenths as number | null,
+        },
+      ]),
+    ) as Record<string, { bids: { price: number; qty: number }[]; asks: { price: number; qty: number }[]; mid: number | null }>;
+  } catch {
+    return {};
+  }
+}
+
+export async function watchMarket(slug: string) {
+  await ready();
+  try {
+    await pool.query(
+      `INSERT INTO indexer_cursors (name, value, updated_at) VALUES ($1,$2,now())
+       ON CONFLICT (name) DO UPDATE SET updated_at = now()`,
+      [`watch:${slug.slice(0, 80)}`, slug.slice(0, 80)],
+    );
+  } catch {
+    /* schema not applied yet */
+  }
+}
+
+export async function getVenueTape(outcomeIds: string[], limit = 24) {
+  await ready();
+  if (outcomeIds.length === 0) return [];
+  try {
+    const result = await pool.query(
+      `SELECT id, outcome_id, venue, side, price_tenths, size_micro, ts
+       FROM venue_trades WHERE outcome_id = ANY($1::text[])
+       ORDER BY ts DESC LIMIT $2`,
+      [outcomeIds, limit],
+    );
+    return result.rows.map((row) => ({
+      id: row.id as string,
+      outcomeId: row.outcome_id as string,
+      takerName: row.venue as string,
+      side: (row.side as string) || "buy",
+      notionalMicro: Number(row.size_micro),
+      priceTenths: row.price_tenths as number,
+      createdAt: new Date(row.ts).toISOString(),
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function recentFills(limit = 12): Promise<FillView[]> {
@@ -444,32 +722,29 @@ export async function recentFills(limit = 12): Promise<FillView[]> {
 
 export async function rankTraders(limit = 25) {
   await ready();
-  const result = await pool.query(
-    `SELECT name, realized, unrealized, volume, buys, sells FROM (
-       SELECT a.display_name AS name,
-          COALESCE((SELECT SUM(CASE WHEN f.side = 'sell' THEN f.notional_micro ELSE -f.notional_micro END) FROM fills f WHERE f.account_id = a.id), 0) AS realized,
-          COALESCE((SELECT SUM(sp.shares_micro * o.price_tenths / 1000) FROM share_positions sp JOIN outcomes o ON o.id = sp.outcome_id WHERE sp.account_id = a.id), 0) AS unrealized,
-          COALESCE((SELECT SUM(f.notional_micro) FROM fills f WHERE f.account_id = a.id), 0) AS volume,
-          COALESCE((SELECT COUNT(*) FROM fills f WHERE f.account_id = a.id AND f.side = 'buy'), 0) AS buys,
-          COALESCE((SELECT COUNT(*) FROM fills f WHERE f.account_id = a.id AND f.side = 'sell'), 0) AS sells
-       FROM accounts a
-       WHERE a.id <> $1
-         AND (
-           EXISTS (SELECT 1 FROM fills f WHERE f.account_id = a.id)
-           OR EXISTS (SELECT 1 FROM share_positions sp WHERE sp.account_id = a.id AND sp.shares_micro <> 0)
-         )
-     ) ranked
-     ORDER BY realized + unrealized DESC
-     LIMIT $2`,
-    [HOUSE_ID, Math.min(50, Math.max(1, limit))],
-  );
-  return result.rows.map((row) => ({
-    name: row.name as string,
-    pnlMicro: Number(row.realized) + Number(row.unrealized),
-    volumeMicro: Number(row.volume),
-    buys: Number(row.buys),
-    sells: Number(row.sells),
-  }));
+  const cap = Math.min(50, Math.max(1, limit));
+  try {
+    const result = await pool.query(
+      `SELECT display_name AS name, pnl_micro, volume_micro, buys, sells
+       FROM trader_stats
+       WHERE volume_micro > 0 OR pnl_micro <> 0
+       ORDER BY pnl_micro DESC
+       LIMIT $1`,
+      [cap],
+    );
+    if (result.rows.length > 0) {
+      return result.rows.map((row) => ({
+        name: row.name as string,
+        pnlMicro: Number(row.pnl_micro),
+        volumeMicro: Number(row.volume_micro),
+        buys: Number(row.buys),
+        sells: Number(row.sells),
+      }));
+    }
+  } catch {
+    /* view not applied yet */
+  }
+  return [];
 }
 
 export async function leaderboard() {
@@ -622,25 +897,81 @@ async function withTx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   }
 }
 
-export async function createAccount(displayName: string, tokenHash: string) {
+export type AccountIdentityInput = {
+  provider: "wallet" | "google" | "email";
+  subject: string;
+  email?: string | null;
+};
+
+async function upsertAccountIdentities(client: PoolClient, accountId: string, identities: AccountIdentityInput[]) {
+  for (const item of identities) {
+    const subject = item.subject.trim().slice(0, 200);
+    if (!subject) continue;
+    const email = item.email?.trim().slice(0, 200) ?? null;
+    await client.query(
+      `INSERT INTO account_identities (id, account_id, provider, subject, email)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (provider, subject) DO UPDATE SET account_id = EXCLUDED.account_id, email = COALESCE(EXCLUDED.email, account_identities.email)`,
+      [randomUUID(), accountId, item.provider, subject, email],
+    );
+  }
+}
+
+export async function createAccount(
+  displayName: string,
+  tokenHash: string,
+  options: { address?: string; identities?: AccountIdentityInput[] } = {},
+) {
   await ready();
   const name = displayName.trim().replace(/\s+/g, " ");
   if (!/^[A-Za-z0-9 _.']{3,20}$/.test(name)) {
     throw new Error("Use 3–20 letters or numbers.");
   }
+  const address = options.address?.trim() || (chainStatus().ready ? "" : randomAddress());
+  if (!address) throw new Error("Sign in with a Solana wallet.");
+  const identities = options.identities ?? [];
   return withTx(async (client) => {
-    const id = randomUUID();
-    const address = randomAddress();
-    await client.query(
-      `INSERT INTO accounts (id, address, display_name, cash_micro) VALUES ($1,$2,$3,$4)`,
-      [id, address, name, 1_000_000_000],
-    );
+    const existing = await client.query(`SELECT id, address, display_name, cash_micro FROM accounts WHERE address = $1`, [address]);
+    let id = existing.rows[0]?.id as string | undefined;
+    if (!id) {
+      id = randomUUID();
+      await client.query(
+        `INSERT INTO accounts (id, address, display_name, cash_micro) VALUES ($1,$2,$3,0)
+         ON CONFLICT (address) DO UPDATE SET display_name = EXCLUDED.display_name`,
+        [id, address, name],
+      );
+    } else {
+      await client.query(`UPDATE accounts SET display_name = $2 WHERE id = $1`, [id, name]);
+    }
+    const row = await client.query(`SELECT id, address, display_name, cash_micro FROM accounts WHERE address = $1`, [address]);
+    const account = row.rows[0];
+    const identityRows: AccountIdentityInput[] =
+      identities.length > 0
+        ? identities
+        : [{ provider: "wallet", subject: account.address as string }];
+    await upsertAccountIdentities(client, account.id as string, identityRows);
     await client.query(
       `INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1,$2, now() + interval '30 days')`,
-      [tokenHash, id],
+      [tokenHash, account.id],
     );
-    return { accountId: id, address, displayName: name, cashMicro: 1_000_000_000 } satisfies SessionView;
+    const email = await identityEmail(client, account.id as string);
+    return {
+      accountId: account.id as string,
+      address: account.address as string,
+      displayName: account.display_name as string,
+      cashMicro: Number(account.cash_micro),
+      email,
+    } satisfies SessionView;
   });
+}
+
+async function identityEmail(client: { query: (text: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }, accountId: string) {
+  const found = await client.query(
+    `SELECT email FROM account_identities WHERE account_id = $1 AND email IS NOT NULL AND email <> '' ORDER BY created_at DESC LIMIT 1`,
+    [accountId],
+  );
+  const value = found.rows[0]?.email;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 export async function sessionByHash(tokenHash: string): Promise<SessionView | null> {
@@ -654,11 +985,15 @@ export async function sessionByHash(tokenHash: string): Promise<SessionView | nu
   );
   const row = result.rows[0];
   if (!row) return null;
+  const address = String(row.address);
+  const cashMicro = Number(row.cash_micro);
+  const email = await identityEmail(pool, row.id as string);
   return {
     accountId: row.id,
-    address: row.address,
+    address,
     displayName: row.display_name,
-    cashMicro: Number(row.cash_micro),
+    cashMicro,
+    email,
   };
 }
 
@@ -690,18 +1025,82 @@ function randomAddress(): string {
   return out;
 }
 
-export async function deposit(accountId: string, dollars: number) {
+export async function syncAccountVault(accountId: string) {
+  if (!chainStatus().ready) return null;
+  const account = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const address = String(account.rows[0]?.address ?? "");
+  if (!looksLikeSolanaAddress(address)) return null;
+  const { readVault } = await loadChain();
+  const vault = await readVault(address);
+  if (!vault) return null;
+  await pool.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
+  return vault;
+}
+
+export async function deposit(accountId: string, dollars: number, opts: { topUp?: boolean } = {}) {
   await ready();
+  const account = await pool.query(`SELECT id, address FROM accounts WHERE id = $1`, [accountId]);
+  const address = String(account.rows[0]?.address ?? "");
+  const chain = chainStatus();
+  if (chain.ready && opts.topUp) {
+    const { faucetTopUpForOwner } = await loadChain();
+    const result = await faucetTopUpForOwner(address);
+    if (result.amountMicro < 1) {
+      const vault = result.vault ?? (await syncAccountVault(accountId));
+      return { cashMicro: vault?.free ?? 0, skipped: true };
+    }
+    if (result.transaction) {
+      return { cashMicro: 0, transaction: result.transaction, cluster: chain.cluster, needsSignature: true };
+    }
+    if (result.signature) {
+      return confirmChainTx(accountId, result.signature);
+    }
+    throw new Error("Sign the faucet in your wallet.");
+  }
   const amount = dollarsToMicro(dollars);
   if (amount < 1_000_000 || amount > 10_000_000_000) throw new Error("Deposit between $1 and $10,000 of test USDC.");
+  if (chain.ready) {
+    const { faucetForOwner } = await loadChain();
+    const result = await faucetForOwner(address, amount);
+    if (result.transaction) {
+      return { cashMicro: 0, transaction: result.transaction, cluster: chain.cluster, needsSignature: true };
+    }
+    if (result.signature) {
+      return confirmChainTx(accountId, result.signature);
+    }
+    throw new Error("Sign the faucet in your wallet.");
+  }
   return withTx(async (client) => {
     const row = await client.query(`SELECT cash_micro FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
     const cash = Number(row.rows[0]?.cash_micro ?? 0);
     if (cash + amount > 100_000_000_000) throw new Error("Paper balance stays under $100,000.");
     const next = cash + amount;
     await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, next]);
-    return next;
+    return { cashMicro: next };
   });
+}
+
+export async function confirmChainTx(accountId: string, signature: string) {
+  await ready();
+  const { confirmSignature, readVault } = await loadChain();
+  await confirmSignature(signature);
+  const account = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const address = String(account.rows[0]?.address ?? "");
+  const vault = await readVault(address);
+  if (!vault) throw new Error("Vault not found after that transaction.");
+  await pool.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
+  return { cashMicro: vault.free, signature, gross: vault.gross, locked: vault.locked };
+}
+
+export async function withdraw(accountId: string, dollars: number) {
+  await ready();
+  const amount = dollarsToMicro(dollars);
+  if (amount < 1) throw new Error("Enter an amount to withdraw.");
+  const account = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const address = String(account.rows[0]?.address ?? "");
+  const { withdrawForOwner } = await loadChain();
+  const built = await withdrawForOwner(address, amount);
+  return { ...built, amountMicro: amount, needsSignature: true };
 }
 
 export async function placeOrder(
@@ -709,167 +1108,26 @@ export async function placeOrder(
   input: {
     outcomeId: string;
     side: "buy" | "sell";
+    pole?: "yes" | "no";
     mode: "market" | "limit";
     amountUsd: number;
     priceCents?: number;
+    maker?: string;
+    requestId?: string;
   },
 ) {
-  await ready();
-  if (input.side !== "buy" && input.side !== "sell") throw new Error("Choose buy or sell.");
-  if (input.mode !== "market" && input.mode !== "limit") throw new Error("Choose market or limit.");
-  const spend = dollarsToMicro(input.amountUsd);
-  if (spend < 1_000_000 || spend > 10_000_000_000) throw new Error("Size must be between $1 and $10,000.");
-  const limit = input.priceCents == null ? undefined : Math.round(input.priceCents * 10);
-  if (limit != null && (limit < 1 || limit > 999)) throw new Error("Limit price must be between 0.1c and 99.9c.");
-
-  return withTx(async (client) => {
-    const found = await client.query(`SELECT question_id FROM outcomes WHERE id = $1`, [input.outcomeId]);
-    const questionId = found.rows[0]?.question_id as string | undefined;
-    if (!questionId) throw new Error("Unknown market.");
-    const openCount = await client.query(`SELECT count(*)::int AS n FROM orders WHERE account_id = $1 AND status = 'open'`, [accountId]);
-    await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[accountId, HOUSE_ID]]);
-    const outcomes = await client.query(`SELECT * FROM outcomes WHERE question_id = $1 ORDER BY sort_order FOR UPDATE`, [questionId]);
-    const shares = await client.query(
-      `SELECT account_id, outcome_id, shares_micro, cost_micro FROM share_positions WHERE outcome_id = ANY($1::text[]) AND account_id = ANY($2::uuid[])`,
-      [outcomes.rows.map((row) => row.id), [accountId, HOUSE_ID]],
-    );
-    const openOrders = await client.query(
-      `SELECT * FROM orders WHERE question_id = $1 AND status = 'open' FOR UPDATE`,
-      [questionId],
-    );
-    const cashRows = await client.query(`SELECT id, cash_micro, display_name FROM accounts WHERE id = ANY($1::uuid[])`, [[accountId, HOUSE_ID]]);
-    const cash = new Map(cashRows.rows.map((row) => [row.id as string, Number(row.cash_micro)]));
-    const name = cashRows.rows.find((row) => row.id === accountId)?.display_name ?? "trader";
-
-    const shareOf = (account: string, outcome: string) =>
-      Number(shares.rows.find((row) => row.account_id === account && row.outcome_id === outcome)?.shares_micro ?? 0);
-    const costOf = (outcome: string) =>
-      Number(shares.rows.find((row) => row.account_id === accountId && row.outcome_id === outcome)?.cost_micro ?? 0);
-
-    const book: Book = {
-      houseCash: cash.get(HOUSE_ID) ?? 0,
-      userCash: cash.get(accountId) ?? 0,
-      outcomes: outcomes.rows.map((row) => ({
-        id: row.id as string,
-        price: row.price_tenths as number,
-        houseShares: shareOf(HOUSE_ID, row.id),
-        userShares: shareOf(accountId, row.id),
-      })),
-      orders: openOrders.rows
-        .filter((row) => row.account_id !== accountId)
-        .map((row) => ({
-          id: row.id as string,
-          accountId: row.account_id as string,
-          outcomeId: row.outcome_id as string,
-          side: row.side as "buy" | "sell",
-          price: row.price_tenths as number,
-          remaining: Number(row.remaining_micro),
-          reserved: Number(row.reserved_micro),
-        })),
-    };
-
-    const makerIds = [...new Set(openOrders.rows.map((row) => row.account_id as string).filter((id) => id !== accountId && id !== HOUSE_ID))];
-    if (makerIds.length) {
-      await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [makerIds]);
-    }
-    const orderId = randomUUID();
-    const result = execute(book, {
-      outcomeId: input.outcomeId,
-      side: input.side,
-      mode: input.mode,
-      spendMicro: spend,
-      sharesMicro: input.side === "sell" ? Math.floor((spend * 1000) / Math.max(1, (limit ?? outcomes.rows.find((row) => row.id === input.outcomeId)?.price_tenths ?? 500) - 10)) : undefined,
-      limitPrice: limit,
-      orderId,
-    });
-
-    const tradedOutcome = result.book.outcomes.find((outcome) => outcome.id === input.outcomeId);
-    for (const outcome of result.book.outcomes) {
-      await client.query(`UPDATE outcomes SET price_tenths = $2 WHERE id = $1`, [outcome.id, outcome.price]);
-      await upsertShares(client, HOUSE_ID, outcome.id, outcome.houseShares, 0);
-    }
-    if (tradedOutcome) {
-      await client.query(
-        `INSERT INTO candles (outcome_id, ts, price_tenths) VALUES ($1, date_trunc('minute', now()), $2)
-         ON CONFLICT (outcome_id, ts) DO UPDATE SET price_tenths = EXCLUDED.price_tenths`,
-        [tradedOutcome.id, tradedOutcome.price],
-      );
-      await client.query(
-        `DELETE FROM candles WHERE outcome_id = $1 AND ts < (
-           SELECT ts FROM candles WHERE outcome_id = $1 ORDER BY ts DESC OFFSET 48 LIMIT 1
-         )`,
-        [tradedOutcome.id],
-      );
-    }
-
-    const traded = result.book.outcomes.find((outcome) => outcome.id === input.outcomeId) as Snap;
-    const prevShares = shareOf(accountId, input.outcomeId);
-    const prevCost = costOf(input.outcomeId);
-    let nextCost = prevCost;
-    if (input.side === "buy") nextCost = prevCost + result.cash;
-    else if (prevShares > 0) nextCost = Math.round((prevCost / prevShares) * traded.userShares);
-    await upsertShares(client, accountId, input.outcomeId, traded.userShares, nextCost);
-
-    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, result.book.userCash]);
-    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [HOUSE_ID, result.book.houseCash]);
-    await client.query(`UPDATE questions SET volume_micro = volume_micro + $2 WHERE id = $1`, [questionId, result.cash]);
-
-    for (const update of result.orderUpdates) {
-      await client.query(
-        `UPDATE orders SET remaining_micro = $2, reserved_micro = $3, status = $4 WHERE id = $1`,
-        [update.id, update.remaining, update.reserved, update.status],
-      );
-    }
-    if (result.newOrder) {
-      if (openCount.rows[0].n >= 12) throw new Error("Cancel an open order before resting another. Limit is 12.");
-      const order: Resting = result.newOrder;
-      await client.query(
-        `INSERT INTO orders (id, account_id, question_id, outcome_id, side, price_tenths, qty_micro, remaining_micro, reserved_micro, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'open')`,
-        [order.id, accountId, questionId, order.outcomeId, order.side, order.price, order.remaining, order.remaining, order.reserved],
-      );
-    }
-    for (const fill of result.fills) {
-      if (fill.makerAccountId && input.side === "buy") {
-        await client.query(`UPDATE accounts SET cash_micro = cash_micro + $2 WHERE id = $1`, [fill.makerAccountId, fill.cost]);
-      }
-      if (fill.makerAccountId && input.side === "sell") {
-        const held = await client.query(
-          `SELECT shares_micro, cost_micro FROM share_positions WHERE account_id = $1 AND outcome_id = $2`,
-          [fill.makerAccountId, fill.outcomeId],
-        );
-        const shares = Number(held.rows[0]?.shares_micro ?? 0) + fill.shares;
-        const cost = Number(held.rows[0]?.cost_micro ?? 0) + fill.cost;
-        await upsertShares(client, fill.makerAccountId, fill.outcomeId, shares, cost);
-      }
-      await client.query(
-        `INSERT INTO fills (id, account_id, question_id, outcome_id, side, price_tenths, shares_micro, notional_micro, taker_name)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [randomUUID(), accountId, questionId, fill.outcomeId, input.side, fill.price, fill.shares, fill.cost, name],
-      );
-    }
-    await client.query(
-      `DELETE FROM fills WHERE id IN (
-         SELECT id FROM fills WHERE question_id = $1 ORDER BY created_at DESC OFFSET 80
-       )`,
-      [questionId],
-    );
-    await client.query(
-      `DELETE FROM orders WHERE account_id = $1 AND status <> 'open' AND created_at < now() - interval '1 day'`,
-      [accountId],
-    );
-
-    const outcomeName = outcomes.rows.find((row) => row.id === input.outcomeId)?.name ?? "outcome";
-    return {
-      sharesMicro: result.shares,
-      cashMicro: result.cash,
-      avgPrice: result.avgPrice,
-      side: input.side,
-      outcomeName,
-      rested: Boolean(result.newOrder) && result.fills.length === 0,
-      cashBalance: result.book.userCash,
-    };
-  });
+  if (input.mode === "limit") {
+    throw new Error("Limit waits on the Bagwork book. Use market to take a 1-leg quote.");
+  }
+  const pole: "yes" | "no" = input.pole === "no" ? "no" : "yes";
+  const legSide: "yes" | "no" = input.side === "sell" ? (pole === "yes" ? "no" : "yes") : pole;
+  return acceptCombo(
+    accountId,
+    [{ outcomeId: input.outcomeId, side: legSide }],
+    input.amountUsd,
+    String(input.maker ?? ""),
+    input.requestId,
+  );
 }
 
 async function upsertShares(client: PoolClient, accountId: string, outcomeId: string, shares: number, cost: number) {
@@ -908,9 +1166,10 @@ export function picksFromBody(body: { legs?: unknown; outcomeIds?: unknown }): L
   if (Array.isArray(body.legs)) {
     return body.legs.slice(0, 5).flatMap((item) => {
       if (!item || typeof item !== "object") return [];
-      const outcomeId = String((item as { outcomeId?: unknown }).outcomeId ?? "").slice(0, 80);
+      const row = item as { outcomeId?: unknown; market_ticker?: unknown; side?: unknown };
+      const outcomeId = String(row.outcomeId ?? row.market_ticker ?? "").slice(0, 120);
       if (!outcomeId) return [];
-      const side: "yes" | "no" = (item as { side?: unknown }).side === "no" ? "no" : "yes";
+      const side: "yes" | "no" = row.side === "no" ? "no" : "yes";
       return [{ outcomeId, side }];
     });
   }
@@ -924,18 +1183,46 @@ export function picksFromBody(body: { legs?: unknown; outcomeIds?: unknown }): L
   return [];
 }
 
-async function legsFromIds(picks: LegPick[]): Promise<QuoteLeg[]> {
+function quoteWindow(picks: LegPick[]): "combo" | "single" {
+  return picks.length <= 1 ? "single" : "combo";
+}
+
+function stillOpen(closesAt: Date | string | null | undefined) {
+  if (!closesAt) return true;
+  const t = typeof closesAt === "string" ? Date.parse(closesAt) : closesAt.getTime();
+  if (!Number.isFinite(t)) return true;
+  return t >= Date.now() - 4 * 60 * 60 * 1000;
+}
+
+async function legsFromIds(
+  picks: LegPick[],
+  opts: { quoteGate?: boolean; window?: "combo" | "single" } = { quoteGate: true },
+): Promise<QuoteLeg[]> {
   const ids = picks.map((pick) => pick.outcomeId);
   const result = await pool.query(
-    `SELECT o.*, q.title, q.id AS question_id, q.meta FROM outcomes o JOIN questions q ON q.id = o.question_id WHERE o.id = ANY($1::text[])`,
+    `SELECT o.*, q.title, q.id AS question_id, q.meta, q.source, q.closes_at FROM outcomes o JOIN questions q ON q.id = o.question_id WHERE o.id = ANY($1::text[])`,
     [ids],
   );
   const byId = new Map(result.rows.map((row) => [row.id as string, row]));
+  const window = opts.window ?? quoteWindow(picks);
   const legs = picks.map((pick) => {
     const row = byId.get(pick.outcomeId);
     if (!row) throw new Error("Unknown leg.");
-    const keys = Array.isArray(row.meta?.exclusionKeys) ? (row.meta.exclusionKeys as string[]) : [String(row.question_id)];
+    if (opts.quoteGate !== false) {
+      if (window === "combo" && !comboWindowOpen(row.closes_at as Date | string | null)) {
+        throw new Error("That market is outside the 7-day Combo window.");
+      }
+      if (window === "single" && !stillOpen(row.closes_at as Date | string | null)) {
+        throw new Error("This market is closed.");
+      }
+      if (!twoSided(row.price_tenths as number)) {
+        throw new Error("That market has no live two-sided price.");
+      }
+    }
     const side: "yes" | "no" = pick.side === "no" ? "no" : "yes";
+    const venueRow = (row.meta?.venues as Record<string, { venue?: string; marketTicker?: string }> | undefined)?.[pick.outcomeId];
+    const venue: "polymarket" | "kalshi" = venueRow?.venue === "kalshi" || row.source === "kalshi" ? "kalshi" : "polymarket";
+    const storedKeys = Array.isArray(row.meta?.exclusionKeys) ? (row.meta.exclusionKeys as string[]).map(String) : [];
     return {
       questionId: row.question_id as string,
       outcomeId: row.id as string,
@@ -945,13 +1232,15 @@ async function legsFromIds(picks: LegPick[]): Promise<QuoteLeg[]> {
       color: row.color as string,
       badge: row.badge as string,
       side,
-      exclusionKeys: keys,
+      venue,
+      marketTicker: venueRow?.marketTicker || (row.source === "kalshi" ? String(row.question_id) : undefined),
+      exclusionKeys: storedKeys.length ? storedKeys : [String(row.question_id), `fam:${venue}:${String(row.question_id)}`],
     };
   });
   for (let i = 0; i < legs.length; i++) {
     for (let j = i + 1; j < legs.length; j++) {
       if (exclusionOverlap(legs[i].exclusionKeys, legs[j].exclusionKeys)) {
-        throw new Error("Those legs cannot share a parlay.");
+        throw new Error("Those markets cannot share a Combo. They are the same event or a correlated book.");
       }
     }
   }
@@ -962,6 +1251,222 @@ async function legsFromIds(picks: LegPick[]): Promise<QuoteLeg[]> {
   });
 }
 
+async function outcomeByTicker(ticker: string) {
+  const direct = await pool.query(
+    `SELECT o.*, q.title, q.id AS question_id, q.meta, q.source FROM outcomes o JOIN questions q ON q.id = o.question_id WHERE o.id = $1`,
+    [ticker],
+  );
+  if (direct.rows[0]) return direct.rows[0];
+  const listed = await pool.query(`SELECT o.*, q.title, q.id AS question_id, q.meta, q.source FROM outcomes o JOIN questions q ON q.id = o.question_id`);
+  return listed.rows.find((row) => {
+    const venues = row.meta?.venues as Record<string, { marketTicker?: string }> | undefined;
+    return venues?.[row.id]?.marketTicker === ticker;
+  });
+}
+
+export async function createQuoteRequest(accountId: string, picks: LegPick[], stakeUsd: number) {
+  await ready();
+  const resolved: LegPick[] = [];
+  for (const pick of picks) {
+    const row = await outcomeByTicker(pick.outcomeId);
+    if (!row) throw new Error(`Unknown market ${pick.outcomeId}.`);
+    resolved.push({ outcomeId: row.id as string, side: pick.side });
+  }
+  const legs = await legsFromIds(resolved);
+  const stake = dollarsToMicro(stakeUsd);
+  const fee = takerFee(stake);
+  const userCost = stake - fee;
+  const id = randomUUID();
+  const expires = new Date(Date.now() + 90_000);
+  await pool.query(
+    `INSERT INTO quote_requests (id, account_id, version, book_seq, status, bet_micro, fee_micro, user_cost_micro, expires_at, legs)
+     VALUES ($1,$2,1,0,'open',$3,$4,$5,$6,$7::jsonb)`,
+    [id, accountId, stake, fee, userCost, expires, JSON.stringify(legs)],
+  );
+  return {
+    request: {
+      id,
+      user_id: accountId,
+      version: 1,
+      book_seq: 0,
+      status: "open",
+      bet_amount: stake / 1_000_000,
+      expires_at: expires.toISOString(),
+      legs,
+    },
+    quotes: [] as { id: string; maker: string; payout_odds: number; user_cost: number; total_payout: number; book_seq: number; status: string }[],
+    feeMicro: fee,
+    userCostMicro: userCost,
+  };
+}
+
+export async function listMakerQuotes(requestId: string) {
+  await ready();
+  const quotes = await pool.query(
+    `SELECT * FROM quotes WHERE request_id = $1 AND status IN ('pending', 'open') AND expires_at > now() ORDER BY payout_micro DESC`,
+    [requestId],
+  );
+  return quotes.rows.map((row) => ({
+    maker: String(row.maker_name),
+    payoutMicro: Number(row.payout_micro),
+    multiplier: Number(row.payout_odds),
+    makerAddress: row.maker_address ? String(row.maker_address) : undefined,
+    quoteId: String(row.id),
+  }));
+}
+
+export async function waitForMakerQuotes(requestId: string, ms = 4_000) {
+  const started = Date.now();
+  while (Date.now() - started < ms) {
+    const quotes = await listMakerQuotes(requestId);
+    if (quotes.length > 0) return quotes;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return [];
+}
+
+export async function fillKeelQuote(requestId: string) {
+  await ready();
+  const existing = await listMakerQuotes(requestId);
+  if (existing.length > 0) return existing;
+  const request = await pool.query(`SELECT * FROM quote_requests WHERE id = $1 AND status = 'open' AND expires_at > now()`, [requestId]);
+  const row = request.rows[0];
+  if (!row) return [];
+  const legs = row.legs as QuoteLeg[];
+  const stake = Number(row.bet_micro);
+  let quoted;
+  try {
+    quoted = quoteCombo(legs, stake);
+  } catch {
+    return [];
+  }
+  const best = quoted.quotes[0];
+  if (!best) return [];
+  const { keelKeypair } = await loadChain();
+  const makerAddress = keelKeypair().publicKey.toBase58();
+  const claimed = await pool.query(`UPDATE quote_requests SET status = 'quoted', book_seq = $2 WHERE id = $1 AND status = 'open' RETURNING id`, [
+    requestId,
+    quoted.quotes.length,
+  ]);
+  if (!claimed.rows[0]) return listMakerQuotes(requestId);
+  for (const [index, maker] of quoted.quotes.entries()) {
+    await pool.query(
+      `INSERT INTO quotes (id, request_id, maker_name, payout_odds, user_cost_micro, payout_micro, book_seq, status, expires_at, maker_address)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'pending', now() + interval '15 seconds',$8)`,
+      [randomUUID(), requestId, maker.maker, maker.multiplier, maker.userCostMicro, maker.payoutMicro, index + 1, makerAddress],
+    );
+  }
+  return listMakerQuotes(requestId);
+}
+
+export async function getQuoteRequest(accountId: string, id: string) {
+  await ready();
+  const request = await pool.query(`SELECT * FROM quote_requests WHERE id = $1 AND account_id = $2`, [id, accountId]);
+  if (!request.rows[0]) return null;
+  const quotes = await pool.query(`SELECT * FROM quotes WHERE request_id = $1 ORDER BY payout_micro DESC`, [id]);
+  return { quote_request: request.rows[0], quotes: quotes.rows };
+}
+
+export async function commitQuoteRequest(
+  accountId: string,
+  requestId: string,
+  input: { expectedVersion: number; quoteId: string; bookSeq: number; minOdds: number; signature?: string },
+) {
+  await ready();
+  const request = await pool.query(`SELECT * FROM quote_requests WHERE id = $1 AND account_id = $2`, [requestId, accountId]);
+  const row = request.rows[0];
+  if (!row) throw new Error("Quote request not found.");
+  if (row.status !== "open" && row.status !== "quoted" && row.status !== "active") throw new Error("QUOTE_CHANGED");
+  if (Number(row.version) !== input.expectedVersion) throw new Error("QUOTE_CHANGED");
+  if (new Date(row.expires_at).getTime() < Date.now()) throw new Error("QUOTE_EXPIRED");
+  const quote = await pool.query(`SELECT * FROM quotes WHERE id = $1 AND request_id = $2`, [input.quoteId, requestId]);
+  const chosen = quote.rows[0];
+  if (!chosen) throw new Error("QUOTE_CHANGED");
+  if (Number(chosen.payout_odds) < input.minOdds) throw new Error("QUOTE_CHANGED");
+  const legs = row.legs as QuoteLeg[];
+  const stake = Number(row.bet_micro);
+  const fee = Number(row.fee_micro);
+  const userCost = Number(row.user_cost_micro);
+  const payout = Number(chosen.payout_micro);
+  const mmRisk = payout - userCost;
+  if (!chainStatus().ready) throw new Error("Devnet is not configured. Set SOLANA_PAYER_KEY in apps/web/.env.");
+  const { confirmSignature, lockParlayOnChain, readVault, keelKeypair } = await loadChain();
+  const owner = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const address = String(owner.rows[0]?.address ?? "");
+  let signature = input.signature?.trim() || null;
+  if (signature) await confirmSignature(signature);
+  else {
+    const lockedOnChain = await lockParlayOnChain(
+      userCost,
+      mmRisk,
+      fee,
+      address,
+      chosen.maker_address ? String(chosen.maker_address) : undefined,
+    );
+    if (lockedOnChain.transaction) {
+      return {
+        needsSignature: true,
+        transaction: lockedOnChain.transaction,
+        quote_id: input.quoteId,
+        payoutMicro: payout,
+        feeMicro: fee,
+        userCostMicro: userCost,
+        multiplier: Number(chosen.payout_odds),
+        maker: String(chosen.maker_name),
+      };
+    }
+    signature = lockedOnChain.signature ?? null;
+  }
+  if (!signature) throw new Error("Sign the lock in your wallet.");
+  const vault = await readVault(address);
+  if (!vault) throw new Error("Vault not found after the lock.");
+  return withTx(async (client) => {
+    await client.query(
+      `SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      [[accountId, HOUSE_ID].sort()],
+    );
+    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
+    await client.query(`UPDATE quote_requests SET status = 'committed' WHERE id = $1`, [requestId]);
+    await client.query(`UPDATE quotes SET status = 'executed' WHERE id = $1`, [input.quoteId]);
+    const id = randomUUID();
+    await client.query(
+      `INSERT INTO combo_positions (id, account_id, stake_micro, payout_micro, fee_micro, multiplier, status, legs, maker_name, request_id, quote_id, user_cost_micro, lock_signature, maker_address)
+       VALUES ($1,$2,$3,$4,$5,$6,'executed',$7::jsonb,$8,$9,$10,$11,$12,$13)`,
+      [
+        id,
+        accountId,
+        stake,
+        payout,
+        fee,
+        Number(chosen.payout_odds),
+        JSON.stringify(legs),
+        chosen.maker_name,
+        requestId,
+        input.quoteId,
+        userCost,
+        signature,
+        chosen.maker_address ?? keelKeypair().publicKey.toBase58(),
+      ],
+    );
+    await client.query(
+      `INSERT INTO chain_ops (id, rfq_id, account_id, instruction, signature, cluster, status)
+       VALUES ($1,$2,$3,'lock_parlay',$4,'devnet',$5)`,
+      [randomUUID(), id, accountId, signature, "confirmed"],
+    );
+    return {
+      id,
+      quote_id: input.quoteId,
+      payoutMicro: payout,
+      feeMicro: fee,
+      userCostMicro: userCost,
+      multiplier: Number(chosen.payout_odds),
+      maker: String(chosen.maker_name),
+      signature,
+      cashMicro: vault.free,
+    };
+  });
+}
+
 export async function previewCombo(picks: LegPick[], stakeUsd: number) {
   await ready();
   const legs = await legsFromIds(picks);
@@ -969,61 +1474,266 @@ export async function previewCombo(picks: LegPick[], stakeUsd: number) {
   return { ...quoteCombo(legs, stake), legs, stakeMicro: stake };
 }
 
-export async function acceptCombo(accountId: string, picks: LegPick[], stakeUsd: number, maker: string) {
-  await ready();
+async function postedQuote(accountId: string, maker: string, requestId?: string) {
+  if (requestId) {
+    const row = await pool.query(
+      `SELECT q.*, r.bet_micro, r.fee_micro, r.user_cost_micro, r.legs, r.account_id
+       FROM quotes q JOIN quote_requests r ON r.id = q.request_id
+       WHERE q.request_id = $1 AND r.account_id = $2 AND q.expires_at > now()
+       ORDER BY CASE WHEN q.maker_name = $3 THEN 0 ELSE 1 END, q.payout_micro DESC
+       LIMIT 1`,
+      [requestId, accountId, maker],
+    );
+    if (row.rows[0]) return row.rows[0];
+  }
+  const latest = await pool.query(
+    `SELECT q.*, r.bet_micro, r.fee_micro, r.user_cost_micro, r.legs, r.account_id
+     FROM quotes q JOIN quote_requests r ON r.id = q.request_id
+     WHERE r.account_id = $1 AND q.expires_at > now() AND r.status IN ('open', 'quoted')
+     ORDER BY CASE WHEN q.maker_name = $2 THEN 0 ELSE 1 END, q.created_at DESC
+     LIMIT 1`,
+    [accountId, maker],
+  );
+  return latest.rows[0] ?? null;
+}
+
+async function writeAcceptedCombo(
+  accountId: string,
+  picks: LegPick[],
+  stakeUsd: number,
+  maker: string,
+  signature: string | null,
+  alreadyLocked: boolean,
+  requestId?: string,
+) {
   const stake = dollarsToMicro(stakeUsd);
+  const posted = await postedQuote(accountId, maker, requestId);
+  const legs = posted?.legs ? (posted.legs as QuoteLeg[]) : await legsFromIds(picks);
+  const quoted = posted
+    ? {
+        maker: String(posted.maker_name),
+        payoutMicro: Number(posted.payout_micro),
+        multiplier: Number(posted.payout_odds),
+        userCostMicro: Number(posted.user_cost_micro),
+      }
+    : quoteCombo(legs, stake).quotes.find((quote) => quote.maker === maker) ?? quoteCombo(legs, stake).quotes[0];
+  if (!quoted) throw new Error("No quote available. Try again in a moment.");
+  const fee = takerFee(stake);
+  const userCost = "userCostMicro" in quoted ? Number(quoted.userCostMicro) : stake - fee;
+  const pick = {
+    maker: quoted.maker,
+    payoutMicro: quoted.payoutMicro,
+    multiplier: quoted.multiplier,
+  };
+  if (!signature) throw new Error("Sign the lock in your wallet.");
+  if (!alreadyLocked) throw new Error("Sign the lock in your wallet.");
+  const { readVault, keelKeypair } = await loadChain();
+  const owner = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const vault = await readVault(String(owner.rows[0]?.address ?? ""));
+  if (!vault) throw new Error("Vault not found after the lock.");
+  const makerAddress = posted?.maker_address ? String(posted.maker_address) : keelKeypair().publicKey.toBase58();
   return withTx(async (client) => {
-    const legs = await legsFromIds(picks);
-    const quoted = quoteCombo(legs, stake);
-    const pick = quoted.quotes.find((quote) => quote.maker === maker) ?? quoted.quotes[0];
-    const fee = takerFee(stake);
-    const locked = await client.query(
-      `SELECT id, cash_micro FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-      [[accountId, HOUSE_ID].sort()],
-    );
-    const cash = Number(locked.rows.find((row) => row.id === accountId)?.cash_micro ?? 0);
-    const houseCash = Number(locked.rows.find((row) => row.id === HOUSE_ID)?.cash_micro ?? 0);
-    if (cash < stake + fee) throw new Error("Not enough cash. Deposit test USDC to place this combo.");
-    const houseNext = houseCash + stake + fee - pick.payoutMicro;
-    if (houseNext < 0) throw new Error("Makers cannot cover this payout.");
-    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, cash - stake - fee]);
-    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [HOUSE_ID, houseNext]);
+    await client.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
+    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
     const id = randomUUID();
+    const savedRequest = requestId ?? posted?.request_id ?? randomUUID();
+    const quoteId = posted?.id ?? randomUUID();
+    if (!posted) {
+      await client.query(
+        `INSERT INTO quote_requests (id, account_id, version, book_seq, status, bet_micro, fee_micro, user_cost_micro, expires_at, legs)
+         VALUES ($1,$2,1,1,'committed',$3,$4,$5, now() + interval '90 seconds',$6::jsonb)`,
+        [savedRequest, accountId, stake, fee, userCost, JSON.stringify(legs)],
+      );
+      await client.query(
+        `INSERT INTO quotes (id, request_id, maker_name, payout_odds, user_cost_micro, payout_micro, book_seq, status, expires_at, maker_address)
+         VALUES ($1,$2,$3,$4,$5,$6,1,'executed', now() + interval '15 seconds',$7)`,
+        [quoteId, savedRequest, pick.maker, pick.multiplier, userCost, pick.payoutMicro, makerAddress],
+      );
+    } else {
+      await client.query(`UPDATE quote_requests SET status = 'committed' WHERE id = $1`, [savedRequest]);
+      await client.query(`UPDATE quotes SET status = 'executed' WHERE id = $1`, [quoteId]);
+    }
     await client.query(
-      `INSERT INTO combo_positions (id, account_id, stake_micro, payout_micro, fee_micro, multiplier, status, legs, maker_name)
-       VALUES ($1,$2,$3,$4,$5,$6,'open',$7::jsonb,$8)`,
-      [id, accountId, stake, pick.payoutMicro, fee, pick.multiplier, JSON.stringify(legs), pick.maker],
+      `INSERT INTO combo_positions (id, account_id, stake_micro, payout_micro, fee_micro, multiplier, status, legs, maker_name, request_id, quote_id, user_cost_micro, lock_signature, maker_address)
+       VALUES ($1,$2,$3,$4,$5,$6,'executed',$7::jsonb,$8,$9,$10,$11,$12,$13)`,
+      [id, accountId, stake, pick.payoutMicro, fee, pick.multiplier, JSON.stringify(legs), pick.maker, savedRequest, quoteId, userCost, signature, makerAddress],
     );
-    return { id, payoutMicro: pick.payoutMicro, feeMicro: fee, multiplier: pick.multiplier, maker: pick.maker };
+    await client.query(
+      `INSERT INTO chain_ops (id, rfq_id, account_id, instruction, signature, cluster, status)
+       VALUES ($1,$2,$3,'lock_parlay',$4,'devnet',$5)`,
+      [randomUUID(), id, accountId, signature, "confirmed"],
+    );
+    return {
+      id,
+      rfq_id: id,
+      quote_id: quoteId,
+      quote_request_id: savedRequest,
+      status: "executed",
+      payoutMicro: pick.payoutMicro,
+      feeMicro: fee,
+      userCostMicro: userCost,
+      multiplier: pick.multiplier,
+      maker: pick.maker,
+      chain: "confirmed" as const,
+      signature,
+      cashMicro: vault.free,
+    };
+  });
+}
+
+export async function acceptCombo(
+  accountId: string,
+  picks: LegPick[],
+  stakeUsd: number,
+  maker: string,
+  requestId?: string,
+) {
+  await ready();
+  const chainCfg = chainStatus();
+  if (!chainCfg.ready) throw new Error("Devnet is not configured. Set SOLANA_PAYER_KEY in apps/web/.env.");
+  const { readVault, lockParlayOnChain } = await loadChain();
+  const owner = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const address = String(owner.rows[0]?.address ?? "");
+  if (!looksLikeSolanaAddress(address)) throw new Error("Sign in with a Solana wallet.");
+  const posted = await postedQuote(accountId, maker, requestId);
+  if (!posted) throw new Error("No quote in time. Try again in a moment.");
+  if (new Date(posted.expires_at).getTime() < Date.now()) throw new Error("That quote expired. Ask for a new one.");
+  const userCost = Number(posted.user_cost_micro);
+  const fee = Number(posted.fee_micro);
+  const mmRisk = Number(posted.payout_micro) - userCost;
+  const vault = await readVault(address);
+  if (!vault) throw new Error("Deposit test USDC to open your vault first.");
+  if (vault.free < userCost + fee) throw new Error("Not enough free USDC in your vault.");
+  const lockedOnChain = await lockParlayOnChain(
+    userCost,
+    mmRisk,
+    fee,
+    address,
+    posted.maker_address ? String(posted.maker_address) : undefined,
+  );
+  if (lockedOnChain.transaction) {
+    return {
+      needsSignature: true,
+      transaction: lockedOnChain.transaction,
+      payoutMicro: Number(posted.payout_micro),
+      feeMicro: Number(posted.fee_micro),
+      userCostMicro: userCost,
+      multiplier: Number(posted.payout_odds),
+      maker: String(posted.maker_name),
+      requestId: String(posted.request_id),
+    };
+  }
+  if (!lockedOnChain.signature) throw new Error("Sign the lock in your wallet.");
+  return writeAcceptedCombo(
+    accountId,
+    picks,
+    stakeUsd,
+    String(posted.maker_name),
+    lockedOnChain.signature,
+    true,
+    String(posted.request_id),
+  );
+}
+
+export async function confirmCombo(
+  accountId: string,
+  picks: LegPick[],
+  stakeUsd: number,
+  maker: string,
+  signature: string,
+  requestId?: string,
+) {
+  await ready();
+  const { confirmSignature } = await loadChain();
+  await confirmSignature(signature);
+  return writeAcceptedCombo(accountId, picks, stakeUsd, maker, signature, true, requestId);
+}
+
+async function cashOutAmounts(row: { legs: QuoteLeg[]; payout_micro: unknown; stake_micro: unknown; user_cost_micro: unknown; fee_micro: unknown }) {
+  const legs = row.legs;
+  const fresh = await legsFromIds(
+    legs.map((leg) => ({ outcomeId: leg.outcomeId, side: leg.side === "no" ? "no" : "yes" })),
+    { quoteGate: false },
+  );
+  const probability = fresh.reduce((acc, leg) => acc * (legTenths(leg) / 1000), 1);
+  const payout = Number(row.payout_micro);
+  const stake = Number(row.stake_micro);
+  const userCost = Number(row.user_cost_micro ?? stake - Number(row.fee_micro ?? 0));
+  const bid = Math.min(payout, cashoutBid(payout, probability));
+  if (bid <= 0) throw new Error("No bid on this combo.");
+  return { payout, userCost, bid };
+}
+
+async function closeCashedOut(accountId: string, comboId: string, signature: string, bidMicro: number) {
+  const { confirmSignature, readVault } = await loadChain();
+  await confirmSignature(signature);
+  const owner = await pool.query(`SELECT address FROM accounts WHERE id = $1`, [accountId]);
+  const vault = await readVault(String(owner.rows[0]?.address ?? ""));
+  if (!vault) throw new Error("Vault not found after the cash-out.");
+  return withTx(async (client) => {
+    const locked = await client.query(
+      `SELECT * FROM combo_positions WHERE id = $1 AND account_id = $2 AND status IN ('open', 'executed') FOR UPDATE`,
+      [comboId, accountId],
+    );
+    if (!locked.rows[0]) throw new Error("That combo is already closed.");
+    await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[accountId, HOUSE_ID].sort()]);
+    await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
+    await client.query(`UPDATE combo_positions SET status = 'cashed_out', settle_signature = $2 WHERE id = $1`, [comboId, signature]);
+    await client.query(
+      `INSERT INTO chain_ops (id, rfq_id, account_id, instruction, signature, cluster, status)
+       VALUES ($1,$2,$3,'cashout',$4,'devnet','confirmed')`,
+      [randomUUID(), comboId, accountId, signature],
+    );
+    return { bidMicro, signature, cashMicro: vault.free };
   });
 }
 
 export async function cashOut(accountId: string, comboId: string) {
   await ready();
-  return withTx(async (client) => {
-    const result = await client.query(
-      `SELECT * FROM combo_positions WHERE id = $1 AND account_id = $2 AND status = 'open' FOR UPDATE`,
-      [comboId, accountId],
-    );
-    const row = result.rows[0];
-    if (!row) throw new Error("That combo is already closed.");
-    const legs = row.legs as QuoteLeg[];
-    const fresh = await legsFromIds(legs.map((leg) => ({ outcomeId: leg.outcomeId, side: leg.side === "no" ? "no" : "yes" })));
-    const probability = fresh.reduce((acc, leg) => acc * (legTenths(leg) / 1000), 1);
-    const payout = Number(row.payout_micro);
-    const bid = Math.min(payout, cashoutBid(payout, probability));
-    if (bid <= 0) throw new Error("No bid on this combo.");
-    await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[accountId, HOUSE_ID].sort()]);
-    await client.query(`UPDATE accounts SET cash_micro = cash_micro + $2 WHERE id = $1`, [HOUSE_ID, payout - bid]);
-    await client.query(`UPDATE accounts SET cash_micro = cash_micro + $2 WHERE id = $1`, [accountId, bid]);
-    await client.query(`UPDATE combo_positions SET status = 'cashed_out' WHERE id = $1`, [comboId]);
-    return { bidMicro: bid };
-  });
+  if (!chainStatus().ready) throw new Error("Devnet is not configured. Set SOLANA_PAYER_KEY in apps/web/.env.");
+  const result = await pool.query(
+    `SELECT c.*, a.address FROM combo_positions c
+     JOIN accounts a ON a.id = c.account_id
+     WHERE c.id = $1 AND c.account_id = $2 AND c.status IN ('open', 'executed')`,
+    [comboId, accountId],
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("That combo is already closed.");
+  const { payout, userCost, bid } = await cashOutAmounts(row);
+  const { cashOutForOwner } = await loadChain();
+  const prepared = await cashOutForOwner(
+    userCost,
+    payout,
+    bid,
+    String(row.address),
+    row.maker_address ? String(row.maker_address) : undefined,
+  );
+  if (prepared.transaction) {
+    return { needsSignature: true, transaction: prepared.transaction, bidMicro: bid };
+  }
+  if (!prepared.signature) throw new Error("Sign the cash-out in your wallet.");
+  return closeCashedOut(accountId, comboId, prepared.signature, bid);
+}
+
+export async function confirmCashOut(accountId: string, comboId: string, signature: string) {
+  await ready();
+  if (!signature) throw new Error("Sign the cash-out in your wallet.");
+  const result = await pool.query(
+    `SELECT c.*, a.address FROM combo_positions c
+     JOIN accounts a ON a.id = c.account_id
+     WHERE c.id = $1 AND c.account_id = $2 AND c.status IN ('open', 'executed')`,
+    [comboId, accountId],
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("That combo is already closed.");
+  const { bid } = await cashOutAmounts(row);
+  return closeCashedOut(accountId, comboId, signature, bid);
 }
 
 export async function portfolio(accountId: string): Promise<{
   positions: PositionView[];
   orders: OrderView[];
+  quotes: QuoteRequestView[];
   combos: ComboView[];
 }> {
   await ready();
@@ -1036,10 +1746,18 @@ export async function portfolio(accountId: string): Promise<{
     [accountId],
   );
   const orders = await pool.query(
-    `SELECT r.*, q.title, o.name FROM orders r
+    `SELECT r.*, q.title, q.slug, o.name FROM orders r
      JOIN questions q ON q.id = r.question_id
      JOIN outcomes o ON o.id = r.outcome_id
      WHERE r.account_id = $1 AND r.status = 'open' ORDER BY r.created_at DESC`,
+    [accountId],
+  );
+  const quotes = await pool.query(
+    `SELECT id, status, bet_micro, fee_micro, user_cost_micro, expires_at, legs
+     FROM quote_requests
+     WHERE account_id = $1 AND status IN ('open', 'quoted')
+     ORDER BY created_at DESC
+     LIMIT 30`,
     [accountId],
   );
   const combos = await pool.query(
@@ -1060,6 +1778,7 @@ export async function portfolio(accountId: string): Promise<{
     orders: orders.rows.map((row) => ({
       id: row.id,
       questionId: row.question_id,
+      questionSlug: String(row.slug ?? ""),
       title: row.title,
       outcomeId: row.outcome_id,
       name: row.name,
@@ -1067,6 +1786,15 @@ export async function portfolio(accountId: string): Promise<{
       priceTenths: row.price_tenths,
       remainingMicro: Number(row.remaining_micro),
       reservedMicro: Number(row.reserved_micro),
+    })),
+    quotes: quotes.rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      stakeMicro: Number(row.bet_micro),
+      userCostMicro: Number(row.user_cost_micro),
+      feeMicro: Number(row.fee_micro),
+      expiresAt: new Date(row.expires_at).toISOString(),
+      legs: row.legs,
     })),
     combos: combos.rows.map((row) => ({
       id: row.id,
@@ -1077,9 +1805,65 @@ export async function portfolio(accountId: string): Promise<{
       status: row.status,
       makerName: row.maker_name,
       createdAt: new Date(row.created_at).toISOString(),
+      lockSignature: row.lock_signature ?? null,
+      settleSignature: row.settle_signature ?? null,
       legs: row.legs,
     })),
   };
+}
+
+export async function settleOpenCombos() {
+  await ready();
+  if (!chainStatus().ready) throw new Error("Devnet is not configured. Set SOLANA_PAYER_KEY in apps/web/.env.");
+  const { resolveVenueLeg } = await import("@bagwork/venues");
+  const { settleOnChain, readVault } = await loadChain();
+  const open = await pool.query(
+    `SELECT c.*, a.address FROM combo_positions c
+     JOIN accounts a ON a.id = c.account_id
+     WHERE c.status IN ('open', 'executed')`,
+  );
+  for (const row of open.rows) {
+    const legs = row.legs as QuoteLeg[];
+    const results = await Promise.all(
+      legs.map((leg) =>
+        resolveVenueLeg({ venue: leg.venue, marketTicker: leg.marketTicker, side: leg.side }).catch(() => "open" as const),
+      ),
+    );
+    const kind = settleKind(results);
+    if (kind === null) continue;
+    const stake = Number(row.stake_micro);
+    const payout = Number(row.payout_micro);
+    const accountId = row.account_id as string;
+    const userCost = Number(row.user_cost_micro ?? stake - Number(row.fee_micro ?? 0));
+    const signature = await settleOnChain(
+      kind,
+      userCost,
+      payout,
+      String(row.address ?? ""),
+      row.maker_address ? String(row.maker_address) : undefined,
+    );
+    if (!signature) throw new Error("Settlement did not confirm on-chain.");
+    const vault = await readVault(String(row.address ?? ""));
+    await withTx(async (client) => {
+      const locked = await client.query(
+        `SELECT id FROM combo_positions WHERE id = $1 AND status IN ('open', 'executed') FOR UPDATE`,
+        [row.id],
+      );
+      if (!locked.rows[0]) return;
+      await client.query(`SELECT id FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[accountId, HOUSE_ID].sort()]);
+      if (vault) await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
+      await client.query(`UPDATE combo_positions SET status = $2, settle_signature = $3 WHERE id = $1`, [
+        row.id,
+        kind === 2 ? "cancelled" : "settled",
+        signature,
+      ]);
+      await client.query(
+        `INSERT INTO chain_ops (id, rfq_id, account_id, instruction, signature, cluster, status)
+         VALUES ($1,$2,$3,'settle',$4,'devnet','confirmed')`,
+        [randomUUID(), row.id, accountId, signature],
+      );
+    });
+  }
 }
 
 export async function listTouches() {

@@ -1,5 +1,7 @@
 # Bagwork rebuild plan
 
+**Current runtime (Dec 2026):** programs and test USDC are on Solana **devnet**; parlays `lock_parlay` on-chain when `apps/web/.env` has payer + mint. Singles still match on Postgres (`DATABASE_URL`). **Parity plan (do this next):** `docs/totalis-parity.plan.md`. Indexer: `docs/indexer.plan.md`. Substreams: `infra/substreams/bagwork-chain/` (chain ingest). Venue charts/books are `apps/indexer`. Handoff: `.cursor/skills/bagwork-project-state/`.
+
 Bagwork is a Solana rebuild of the public Totalis trading app: the marketing site, the markets board, single-outcome tickets, and combos. Settlement is specified as Anchor programs. The running app uses the same rules against Postgres so the interface can be traded without a validator.
 
 ## What the public product is
@@ -24,7 +26,7 @@ That search is exact for 12 positions (`2^12`) in `src/lib/collateral.ts` and in
 
 ## On-chain programs
 
-`bagwork_markets` (`FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q`)
+`bagwork_markets` (`GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7`)
 
 - A market is 2–8 outcomes and a book of 16 bids and 16 asks.
 - Traders deposit SPL USDC into the market vault. Cash and shares are then an internal ledger backed by that token account.
@@ -32,7 +34,7 @@ That search is exact for 12 positions (`2^12`) in `src/lib/collateral.ts` and in
 - `place_order` locks cash for a bid or shares for an ask, then settles only a cross where both sides belong to that trader.
 - `match_orders` names the bid trader and the ask trader and settles one crossing pair on the same outcome. The seller is paid and the buyer receives the shares. A price improvement is refunded to the bidder.
 
-`bagwork_combo` (`2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN`)
+`bagwork_combo` (`6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa`)
 
 - A maker vault and a taker cash account.
 - `open_combo` refuses two legs from one market, requires the payout to exceed the stake, and sets `reserved` to `worst_case` over the new combo plus the remaining accounts (the maker's open book).

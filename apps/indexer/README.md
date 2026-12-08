@@ -1,7 +1,12 @@
 # Indexer
 
-Polls Polymarket Gamma and the public Kalshi market list and prints a touch summary. The web process still writes the board into Postgres on request. Point `DATABASE_URL` at the same database.
+Two planes into the same Neon database. Plan: `docs/indexer.plan.md`.
 
-```bash
+- **Venue:** Polymarket Gamma catalog, CLOB REST + WebSocket books/tape/history, Kalshi candlesticks and order books.
+- **Chain:** Substreams package `infra/substreams/bagwork-chain` → Postgres `substreams.*` and `public.chain_*` views. This worker optionally polls RPC → `chain_events` and confirms `chain_ops` (set `BAGWORK_CHAIN_SOURCE=substreams` to skip RPC).
+
+```powershell
 npm run index
 ```
+
+Uses `DATABASE_URL` from the repo root or `apps/web/.env`. Set `INDEX_ONCE=1` for a single catalog tick.

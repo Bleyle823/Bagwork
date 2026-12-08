@@ -10,8 +10,20 @@ export async function POST(request: Request) {
   if (!session) return NextResponse.json({ error: "Sign in to trade." }, { status: 401 });
   try {
     limit(`combo:${session.accountId}`);
-    const body = (await request.json()) as { legs?: unknown; outcomeIds?: unknown; stakeUsd?: unknown; maker?: unknown };
-    const result = await acceptCombo(session.accountId, picksFromBody(body), Number(body.stakeUsd), String(body.maker ?? ""));
+    const body = (await request.json()) as {
+      legs?: unknown;
+      outcomeIds?: unknown;
+      stakeUsd?: unknown;
+      maker?: unknown;
+      requestId?: unknown;
+    };
+    const result = await acceptCombo(
+      session.accountId,
+      picksFromBody(body),
+      Number(body.stakeUsd),
+      String(body.maker ?? ""),
+      typeof body.requestId === "string" ? body.requestId : undefined,
+    );
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not place the combo.";

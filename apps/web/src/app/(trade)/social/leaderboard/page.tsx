@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FollowButton } from "@/components/trade/follow-button";
 import { SocialNav } from "@/components/trade/social-nav";
 import { followedNames, rankTraders } from "@/lib/db";
-import { formatUsd } from "@/lib/money";
+import { formatUsd, formatVol } from "@/lib/money";
 import { readSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,8 @@ export default async function LeaderboardPage() {
             <Link href={`/traders/${encodeURIComponent(leader.name)}`} className="min-w-0 flex-1 text-sm font-medium">
               {leader.name}
             </Link>
-            <span className={leader.pnlMicro < 0 ? "text-sm text-[#ff8d97]" : "text-sm text-[#8ee0b0]"}>
+            <span className="w-20 text-right text-xs text-[#8d8d98]">{formatVol(leader.volumeMicro)}</span>
+            <span className={`w-24 text-right text-sm ${leader.pnlMicro < 0 ? "text-[#ff8d97]" : "text-[#8ee0b0]"}`}>
               {leader.pnlMicro >= 0 ? "+" : ""}
               {formatUsd(leader.pnlMicro)}
             </span>

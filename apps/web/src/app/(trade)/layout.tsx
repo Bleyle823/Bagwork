@@ -8,7 +8,7 @@ export default async function TradeLayout({ children }: { children: React.ReactN
   const session = await readSession().catch(() => null);
   return (
     <Providers session={session}>
-      <Shell session={session}>{children}</Shell>
+      <Shell>{children}</Shell>
     </Providers>
   );
 }

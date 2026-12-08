@@ -4,4 +4,12 @@
 
 ![Vault](../docs/diagrams/vault.svg)
 
-Devnet ids are in the root `Anchor.toml`. Deploy with `scripts/deploy-devnet.ps1` once Solana and Anchor are on the machine and the wallet at `~/.config/solana/id.json` has devnet SOL. The vault program id in the source has to match the keypair you deploy. The placeholder id is `7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU`.
+Devnet ids are in the root `Anchor.toml` and must match `target/deploy/*-keypair.json`. They are already on cluster `https://api.devnet.solana.com` (2 Dec 2026):
+
+| Program | Id |
+| --- | --- |
+| `bagwork_vault` | `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv` |
+| `bagwork_markets` | `GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7` |
+| `bagwork_combo` | `6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa` |
+
+Test USDC: `7bEkF8uXGTsS6HHHymVqefvMNMcSuvcf4T6hgXUWQiFN` (faucet PDA is mint authority). Redeploy with `scripts/build-and-deploy-devnet.ps1` and `--use-quic`, not public-RPC `--use-rpc`. Wallet: `~/.config/solana/id.json` (copy of the payer; do not echo the secret).

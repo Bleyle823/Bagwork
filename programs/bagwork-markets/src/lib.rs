@@ -8,7 +8,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
-declare_id!("FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q");
+declare_id!("GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7");
 
 pub const MAX_OUTCOMES: usize = 8;
 pub const MAX_ORDERS: usize = 16;

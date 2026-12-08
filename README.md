@@ -8,11 +8,12 @@ Prediction markets and parlays on Solana. Singles use Polymarket the way Totalis
 
 ```bash
 npm install
-cp .env.example .env.local
+cp .env.example .env
+cp .env.example apps/web/.env
 npm run dev
 ```
 
-The app listens on port 3847. Leave `DATABASE_URL` empty and the book is stored in `apps/web/.data`. Set `DATABASE_URL` to use Postgres. The first request creates the schema and loads open markets from Polymarket and Kalshi.
+The app listens on port **3847**. `next dev` loads **`apps/web/.env`**, not the repo-root `.env`. Leave `DATABASE_URL` empty and the book is stored in `apps/web/.data`. Set `DATABASE_URL` to the Supabase transaction pooler for the shared book. The first request creates the schema and loads open markets from Polymarket and Kalshi.
 
 ```bash
 npm test
@@ -20,7 +21,37 @@ npm run index
 npm run rfq
 ```
 
-Set `NEXT_PUBLIC_PRIVY_APP_ID` to turn on the embedded Solana wallet. Without it, sign-in is a devnet session and the deposit dialog says Privy is not configured.
+Hackathon demo (devnet E2E): keep all three running. Plan: [docs/hackathon-complete.plan.md](docs/hackathon-complete.plan.md). `npm run rfq` is the **Keel maker bot** (own vault, quotes or declines). Point `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC` at Helius/OrbitFlare — public `api.devnet.solana.com` 429s a live lock.
+
+Judge loop: Sign in (Reown: Google / email / Phantom) → Deposit faucet → 2-leg Combo → sign `lock_parlay` → explorer → cash out. Header shows Keel online/offline. `GET /api/v1/health` is the same check. `npm run smoke` locks $4 vs Keel and voids it on the payer wallet (prints explorer URLs).
+
+Set `NEXT_PUBLIC_REOWN_PROJECT_ID` in `apps/web/.env` (see `.env.example`). Deposit mints test USDC into the **user vault PDA**. Combos lock only after the wallet signs `lock_parlay`.
+
+## Devnet deployment
+
+Cluster: `https://api.devnet.solana.com`. Programs are **already deployed** (2 Dec 2026). Do not regenerate ids.
+
+| Program | Id | Deploy tx |
+| --- | --- | --- |
+| `bagwork_vault` | `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv` | [explorer](https://explorer.solana.com/tx/5ghVGHkYXBQUZAa4aYzhjHaADLEBxUS8dr2FseHdCMu7dKGoz4DLoch4p6Um2p2CRz7ytxERzvyY4Pd4sGzJAToV?cluster=devnet) |
+| `bagwork_markets` | `GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7` | [explorer](https://explorer.solana.com/tx/4FtUfTEaRdEnRvKAE7kc22PQBFTEkjdenNNo7j7eb3pi68XTtWk3PBk84uxSf2sX9eDLL7ZSuZhLyDF4Mnv4dog?cluster=devnet) |
+| `bagwork_combo` | `6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa` | [explorer](https://explorer.solana.com/tx/5WMCW4WqZbBkcqicqHBf5rnPjyH86tzbSafyZCdi9PJ8CRfe7wN3sNZ7QFXBibAB86mgb8kdacf6qg3fDoYjHiQL?cluster=devnet) |
+
+Test USDC mint (6 decimals, mint authority = vault PDA `["faucet"]`): `7bEkF8uXGTsS6HHHymVqefvMNMcSuvcf4T6hgXUWQiFN`.
+
+Payer (pubkey only): `8S7wsCxp2HPupeKRYLbgobK1gToVV8MDqFQ9LeJ9eY7t`. Keep `SOLANA_PAYER_KEY` in `.env` / `apps/web/.env` only; never commit it.
+
+When both payer and mint are set, `/api/vault` returns `mode: "devnet"`. Singles match on Postgres (`DATABASE_URL`). Parlay commit/accept calls `lock_parlay` and stores the signature on `chain_ops`. Example lock: [54jVMRe…](https://explorer.solana.com/tx/54jVMReeaamMFAXRBnBzTLajB62AECmUvhUC5M1eipwS9PdgyrMWz3kVfDvVFJYTN3py9fi1yYtKRhzsyFjvEmbC?cluster=devnet).
+
+Rebuild or upgrade programs on Windows with `scripts/build-and-deploy-devnet.ps1` (platform-tools v1.48, host cargo 1.100, Solana rustc 1.84, xwin + lld-link). Deploy with `--use-quic`; public RPC `--use-rpc` rate-limits. Then `node --experimental-strip-types --experimental-transform-types scripts/bootstrap-devnet.mts` from `apps/web`.
+
+Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Agent handoff: `.cursor/skills/bagwork-project-state/`. Indexer contract: [docs/indexer.plan.md](docs/indexer.plan.md).
+
+## Indexer and Substreams
+
+Venue charts, order books, and tape (Polymarket CLOB + Kalshi) are ingested by `apps/indexer` into Postgres `public`. **Chain** state (vault balances, locks, combo legs, on-chain leaderboard) is indexed by [StreamingFast Substreams](infra/substreams/) into schema `substreams`, exposed via `public.chain_*` views. Run migration `006_substreams_chain.sql`, then build and sink per [infra/substreams/bagwork-chain/README.md](infra/substreams/bagwork-chain/README.md). Set `BAGWORK_CHAIN_SOURCE=substreams` on the indexer to confirm `chain_ops` from Substreams only (no RPC signature poller).
+
+Keep venue data fresh with `npm run index`. Market pages poll `/api/v1/markets/{slug}/live` every 2s (ranges 1H–ALL).
 
 ## Where to click
 
@@ -37,13 +68,13 @@ Each directory can be copied into its own repository later.
 | Path | What it is |
 | --- | --- |
 | `apps/web` | Next.js trading app |
-| `apps/indexer` | Polymarket and Kalshi poller |
-| `apps/rfq` | Quote service |
+| `apps/indexer` | Polymarket/Kalshi + CLOB WS → Postgres; optional RPC chain poller |
+| `apps/rfq` | Keel maker bot (polls open RFQs, posts quotes from its vault) |
 | `apps/web/packages/engine` | Matcher, collateral, fees |
 | `apps/web/packages/venues` | Venue adapters |
 | `apps/web/packages/sdk` | Typed client |
 | `programs` | Anchor programs, including `bagwork-vault` |
-| `infra/goldsky` | Pipeline config for program logs |
+| `infra/substreams` | Substreams `bagwork-chain` (devnet programs → `substreams` schema) |
 | `docs` | Parlay workflow and diagrams |
 
-Program ids and the devnet faucet are in `.env.example`. `scripts/deploy-devnet.ps1` deploys once the Solana and Anchor CLIs are installed. The vault id in that file is a placeholder until its keypair exists. The longer write-up belongs on the Bagwork Mintlify site. These pages are the git copy.
+Program ids, the test mint, and the RPC URL are in `.env.example`. The longer product write-up belongs on the Bagwork Mintlify site. These pages are the git copy. Current agent-facing state lives in `.cursor/skills/bagwork-project-state/`.

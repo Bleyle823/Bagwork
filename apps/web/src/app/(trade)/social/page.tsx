@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { FollowButton } from "@/components/trade/follow-button";
 import { SocialNav } from "@/components/trade/social-nav";
+import { TradePeek } from "@/components/trade/trade-peek";
 import { followedNames, rankTraders, recentFills } from "@/lib/db";
-import { formatAsk, formatUsd } from "@/lib/money";
+import { formatUsd } from "@/lib/money";
+import { formatAgo } from "@/lib/time";
 import { readSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -27,14 +29,14 @@ export default async function SocialPage() {
               <Link href={`/traders/${encodeURIComponent(fill.takerName)}`} className="grid h-9 w-9 place-items-center rounded-full bg-[#2a2a30] text-xs">
                 {fill.takerName.slice(0, 2).toUpperCase()}
               </Link>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm">
-                  <Link href={`/traders/${encodeURIComponent(fill.takerName)}`} className="font-medium">{fill.takerName}</Link>{" "}
-                  <span className="text-[#9a9aa6]">{fill.side === "sell" ? "sold" : "bought"}</span>
-                </p>
-                <p className="truncate text-sm text-[#d7d7de]">{fill.title}</p>
-                <p className="text-xs text-[#8d8d98]">{formatUsd(fill.notionalMicro)} at {formatAsk(fill.priceTenths)}</p>
-              </div>
+              <TradePeek
+                name={fill.takerName}
+                action={fill.side === "sell" ? "sold" : "bought"}
+                when={formatAgo(fill.createdAt)}
+                title={fill.title ?? "Trade"}
+                notionalMicro={fill.notionalMicro}
+                priceTenths={fill.priceTenths}
+              />
               {session && session.displayName.toLowerCase() === fill.takerName.toLowerCase() ? null : (
                 <FollowButton name={fill.takerName} following={followed.has(fill.takerName.toLowerCase())} />
               )}

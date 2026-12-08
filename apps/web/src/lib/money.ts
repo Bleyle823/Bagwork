@@ -33,6 +33,12 @@ export function formatPct(tenths: number): string {
   return `${Math.round(tenths / 10)}%`;
 }
 
+export function formatAmerican(tenths: number): string {
+  const p = Math.min(0.99, Math.max(0.01, tenths / 1000));
+  if (p >= 0.5) return `-${Math.round((p / (1 - p)) * 100)}`;
+  return `+${Math.round(((1 - p) / p) * 100)}`;
+}
+
 export function formatMult(mult: number): string {
   if (!Number.isFinite(mult)) return "—";
   return `${mult.toFixed(2)}x`;

@@ -6,17 +6,17 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-bagwork_markets = "FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q"
-bagwork_combo = "2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN"
-bagwork_vault = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"
+bagwork_markets = "GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7"
+bagwork_combo = "6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa"
+bagwork_vault = "GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv"
 
 [programs.devnet]
-bagwork_markets = "FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q"
-bagwork_combo = "2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN"
-bagwork_vault = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"
+bagwork_markets = "GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7"
+bagwork_combo = "6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa"
+bagwork_vault = "GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv"
 
 [provider]
-cluster = "localnet"
+cluster = "devnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]

@@ -1,4 +1,4 @@
--- Bagwork book. Idempotent: safe on Neon and on a fresh Cursor Postgres.
+-- Bagwork book. Idempotent on Postgres (Supabase or local PGlite).
 
 CREATE TABLE IF NOT EXISTS accounts (
   id uuid PRIMARY KEY,
@@ -122,7 +122,6 @@ ALTER TABLE questions ADD COLUMN IF NOT EXISTS source text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS external_id text;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS meta jsonb;
 ALTER TABLE outcomes ADD COLUMN IF NOT EXISTS image_url text;
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS privy_user_id text;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS trading_enabled boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS follows (

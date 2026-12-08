@@ -1,15 +1,31 @@
 import { PortfolioDesk } from "@/components/trade/portfolio-desk";
 import { portfolio, traderProfile } from "@/lib/db";
 import { readSession } from "@/lib/session";
+import type { ComboView } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+const OPEN = new Set(["open", "executed"]);
+const CLOSED = new Set(["cashed_out", "settled", "cancelled"]);
+
+function comboTitle(legs: ComboView["legs"]) {
+  return legs.map((leg) => (leg.side === "no" ? `No ${leg.name}` : leg.name)).join(" · ") || `${legs.length} legs`;
+}
+
+function comboDetail(legs: ComboView["legs"]) {
+  return legs.map((leg) => `${leg.side === "no" ? `No ${leg.name}` : leg.name} — ${leg.title}`).join("\n");
+}
 
 export default async function PortfolioPage() {
   const session = await readSession().catch(() => null);
   const book = session
-    ? await portfolio(session.accountId).catch(() => ({ positions: [], orders: [], combos: [] }))
-    : { positions: [], orders: [], combos: [] };
-  const marked = book.positions.reduce((sum, position) => sum + Math.floor((position.sharesMicro * position.priceTenths) / 1000), 0);
+    ? await portfolio(session.accountId)
+    : { positions: [], orders: [], quotes: [], combos: [] };
+  const openCombos = book.combos.filter((combo) => OPEN.has(combo.status));
+  const closedCombos = book.combos.filter((combo) => CLOSED.has(combo.status));
+  const marked =
+    book.positions.reduce((sum, position) => sum + Math.floor((position.sharesMicro * position.priceTenths) / 1000), 0) +
+    openCombos.reduce((sum, combo) => sum + combo.stakeMicro, 0);
   const profile = session ? await traderProfile(session.displayName).catch(() => null) : null;
 
   return (
@@ -17,22 +33,72 @@ export default async function PortfolioPage() {
       signedIn={Boolean(session)}
       cash={session?.cashMicro ?? 0}
       positionsValue={marked}
-      positions={book.positions.map((position) => ({
-        id: position.outcomeId,
-        href: `/markets/${position.questionSlug}`,
-        title: position.title,
-        name: position.name,
-        value: Math.floor((position.sharesMicro * position.priceTenths) / 1000),
-      }))}
-      orders={book.orders.map((order) => ({
-        id: order.id,
-        label: `${order.side} ${order.name}`,
-        title: order.title,
-      }))}
-      history={book.combos.map((combo) => ({
+      positions={[
+        ...book.positions.map((position) => ({
+          id: position.outcomeId,
+          href: `/markets/${position.questionSlug}`,
+          title: position.title,
+          name: position.name,
+          value: Math.floor((position.sharesMicro * position.priceTenths) / 1000),
+        })),
+        ...openCombos.map((combo) => ({
+          id: combo.id,
+          href: "/combo",
+          title: comboTitle(combo.legs),
+          name: `${combo.makerName} · ${combo.legs.length} ${combo.legs.length === 1 ? "leg" : "legs"}`,
+          detail: comboDetail(combo.legs),
+          value: combo.payoutMicro,
+          stake: combo.stakeMicro,
+          status: combo.status,
+          cashable: true,
+          lockSignature: combo.lockSignature,
+          settleSignature: combo.settleSignature,
+        })),
+      ]}
+      orders={[
+        ...openCombos.map((combo) => ({
+          id: `order-${combo.id}`,
+          href: "/combo",
+          title: comboTitle(combo.legs),
+          name: `Locked · ${combo.makerName}`,
+          detail: comboDetail(combo.legs),
+          value: combo.payoutMicro,
+          stake: combo.stakeMicro,
+          status: combo.status,
+          lockSignature: combo.lockSignature,
+          settleSignature: combo.settleSignature,
+        })),
+        ...book.quotes.map((quote) => ({
+          id: quote.id,
+          href: "/combo",
+          title: comboTitle(quote.legs),
+          name: quote.status === "quoted" ? "Quoted · waiting to lock" : "Waiting for quote",
+          detail: comboDetail(quote.legs),
+          value: quote.stakeMicro,
+          stake: quote.stakeMicro,
+          status: quote.status,
+        })),
+        ...book.orders.map((order) => ({
+          id: order.id,
+          href: order.questionSlug ? `/markets/${order.questionSlug}` : undefined,
+          title: order.title,
+          name: `${order.side} ${order.name}`,
+          label: `${order.side} ${order.name}`,
+          value: order.remainingMicro,
+          status: `${(order.priceTenths / 10).toFixed(1)}¢ remaining`,
+        })),
+      ]}
+      history={closedCombos.map((combo) => ({
         id: combo.id,
+        title: comboTitle(combo.legs),
+        name: combo.makerName,
         label: combo.makerName,
+        detail: comboDetail(combo.legs),
         value: combo.payoutMicro - combo.stakeMicro,
+        stake: combo.stakeMicro,
+        status: combo.status,
+        lockSignature: combo.lockSignature,
+        settleSignature: combo.settleSignature,
       }))}
       pnlMicro={profile?.pnlMicro ?? 0}
       pnlSeries={profile?.series ?? []}

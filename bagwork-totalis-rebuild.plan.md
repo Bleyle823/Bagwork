@@ -3,14 +3,14 @@ name: Bagwork Totalis rebuild
 overview: Turn bagwork into a Totalis-shaped trading app. Singles use Polymarket the way Totalis uses Hyperliquid. Parlays and settlement follow the Totalis Solana workflow recovered by REA. Charts match the Totalis graphs. Architecture is drawn in Excalidraw. The project docs are written with the Mintlify MCP. Devnet vaults settle in test USDC.
 todos:
   - id: monorepo
-    content: Reshape bagwork into apps/web, apps/indexer, apps/rfq, packages/engine, packages/venues, packages/sdk, programs, infra/goldsky, docs
+    content: Reshape bagwork into apps/web, apps/indexer, apps/rfq, packages/engine, packages/venues, packages/sdk, programs, infra/substreams, docs
     status: completed
   - id: excalidraw
     content: Connect the Excalidraw MCP and draw the architecture scenes, then place those images in the Mintlify docs and the short READMEs
     status: completed
   - id: mintlify-docs
     content: Write the Bagwork docs with the Mintlify MCP on a Bagwork deployment, and do not edit the Totalis docs
-    status: pending
+    status: cancelled
   - id: rea-parlay
     content: REA the public Totalis Solana program and app flow, draw that workflow in Excalidraw, write it up, then implement it in the bagwork programs
     status: completed
@@ -65,13 +65,13 @@ Polymarket MCP is currently unauthenticated. If auth fails during the build, Gam
 Keep one repo. Each top-level directory is a future org repo (copy the folder, give it its own `package.json` or `Cargo.toml`):
 
 - `apps/web` — current Next.js app, moved out of the repo root
-- `apps/indexer` — Polymarket/Kalshi poller and Goldsky consumer
+- `apps/indexer` — Polymarket/Kalshi poller and chain_ops reconcile
 - `apps/rfq` — in-process quote makers (the three paper makers become a small service)
 - `packages/engine` — matcher, collateral, fees (today’s `src/lib/engine.ts` and `collateral.ts`)
 - `packages/venues` — Polymarket and Kalshi adapters plus `exclusion_keys`
 - `packages/sdk` — typed client the web app uses for book, vault, and RFQ
 - `programs/` — `bagwork-markets`, `bagwork-combo`, new `bagwork-vault`, shared `bagwork-usdc` mint config
-- `infra/goldsky` — pipeline config for our program logs
+- `infra/substreams` — Substreams package for program logs
 - `docs/` — Mintlify source (`docs.json` and MDX) when the deployment is git-backed, plus `docs/diagrams/` for the Excalidraw PNGs. The pages themselves are written through the Mintlify MCP.
 
 Root keeps `Anchor.toml`, workspace `Cargo.toml`, and a pnpm or npm workspace so `apps/web` still runs on port 3847.
@@ -135,7 +135,7 @@ Pages, in nav order:
 - Vault: gross, locked, free, and the atomic lock.
 - Devnet: program ids, the test USDC mint, the faucet, and the env vars.
 - Sign-in: Privy and the one-time enable-trading signature.
-- Indexer: venues, the subgraph, Goldsky, and SSE.
+- Indexer: venues, Substreams chain sink, and SSE.
 
 Write with `edit_page` for changes and `write_page` for a new page. Upload each Excalidraw PNG with `upload_file` and place it on the page. Set the nav with `update_config`. On a site, edits stay unpublished until `publish`; after that, wait until `deployment_status` reports `live`. A workspace commits on its own and has no publish step. If the deploy branch requires a pull request, use `create_branch` and say so.
 
@@ -179,7 +179,7 @@ Today the first request pulls venues inline with an 8 second timeout. That moves
 
 - Hot path: Postgres already holds the board; the web app reads it and subscribes to a short SSE of touch updates.
 - Outcome charts read Polymarket price history through the subgraph. Portfolio and social charts read our fills. Both go through the chart component above, not a one-off polyline.
-- Our fills, vault locks, and P&L: a Goldsky Solana pipeline into the same Postgres, with the indexer as the fallback poller if Goldsky credentials are absent.
+- Our fills, vault locks, and P&L: Substreams into the same Postgres, with the indexer RPC poller optional via `BAGWORK_CHAIN_SOURCE`.
 - Market grid: windowed list, stable row heights, logos from the venue CDN with the existing `safeLogo` allowlist.
 - The same REA pass records how the public app keeps the board fast (what it caches, what it streams, what it does not refetch on each navigation). Those findings land in the indexer and the shell.
 
@@ -275,5 +275,5 @@ The steps below are the dependency order. The Subagents section says which of th
 3. Wave B in parallel: programs and the devnet deploy, the indexer and venue adapters, the Excalidraw scenes, and the chart spike. The web app reads Postgres and SSE only.
 4. Wave C: Paper frames for the seven surfaces, then the web agent implements each accepted frame. Privy and the vault deposit wire up once the program ids exist. The deposit layout can start earlier against a stub.
 5. Parlay RFQ in the web agent against the vault, using the recovered status machine, exclusion keys, and fee math. Paper and code for the combo slip, ticket, book, and market grid stay in Wave C.
-6. The Mintlify agent publishes once the diagram PNGs and the program ids are in. Goldsky config for program logs lands with the indexer agent.
+6. The Mintlify agent publishes once the diagram PNGs and the program ids are in. Substreams config for program logs lands with the indexer agent.
 7. The parent browser-checks profile, portfolio, deposit, feed, leaderboard, P&L, and social against the live site, then the combo slip and the market ticket. Confirm Mintlify `deployment_status` is `live`.

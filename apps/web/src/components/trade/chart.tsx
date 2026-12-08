@@ -1,6 +1,9 @@
+"use client";
+
+import { useEffect, useState, type MouseEvent } from "react";
 import { chanceSentence, frameChart, stampsFrom, withLivePrice, type ChartInput } from "@/lib/odds";
 
-type Series = { color: string; name: string; points: ChartInput[]; live?: number };
+type Series = { id?: string; color: string; name: string; points: ChartInput[]; live?: number };
 
 function pathFor(points: number[], width: number, height: number, padX: number, padY: number, right = 0) {
   return points.map((point, index) => {
@@ -22,54 +25,193 @@ function stepPath(dots: { x: number; y: number }[]) {
 export function ChanceChart({
   series,
   height = 220,
+  compact = false,
 }: {
   series: Series[];
   height?: number;
   labels?: string[];
+  compact?: boolean;
 }) {
   const width = 640;
-  const padX = 28;
+  const padX = 12;
   const padY = 18;
-  const drawn = series.map((item) => {
+  const livePeak = Math.max(0, ...series.map((item) => item.live ?? lastPrice(item.points)));
+  const range = livePeak > 0 && livePeak <= 400 ? { min: 0, max: 300 } : undefined;
+  const right = compact ? 72 : 150;
+  const drawn = series.map((item, index) => {
     const stamps = withLivePrice(stampsFrom(item.points), item.live ?? lastPrice(item.points));
-    return { ...item, stamps, frame: frameChart(stamps, width, height, padX, padY, 48) };
+    return { ...item, key: item.id ?? `${index}-${item.name}`, stamps, frame: frameChart(stamps, width, height, padX, padY, right, range) };
   });
   const label = drawn.map((item) => chanceSentence(item.name, item.stamps)).join(". ");
+  const [hover, setHover] = useState<{ x: number; y: number; rows: { key: string; name: string; color: string; pct: number }[] } | null>(null);
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setIntro(false), 900);
+    return () => window.clearTimeout(id);
+  }, []);
+  const plotWidth = width - padX * 2 - right;
+
+  function onMove(event: MouseEvent<SVGSVGElement>) {
+    const svg = event.currentTarget;
+    const box = svg.getBoundingClientRect();
+    const x = ((event.clientX - box.left) / box.width) * width;
+    const clamped = Math.max(padX, Math.min(width - right - padX, x));
+    const rows = drawn.map((item) => {
+      const dots = item.frame.dots;
+      if (dots.length === 0) return { key: item.key, name: item.name, color: item.color, pct: 0, y: padY };
+      let nearest = dots[0];
+      let best = Math.abs(dots[0].x - clamped);
+      for (const dot of dots) {
+        const gap = Math.abs(dot.x - clamped);
+        if (gap < best) {
+          best = gap;
+          nearest = dot;
+        }
+      }
+      const index = Math.max(0, dots.indexOf(nearest));
+      const stamp = item.stamps[Math.min(index, item.stamps.length - 1)];
+      return { key: item.key, name: item.name, color: item.color, pct: Math.round((stamp?.priceTenths ?? 0) / 10), y: nearest.y };
+    });
+    setHover({ x: clamped, y: rows[0]?.y ?? padY, rows });
+  }
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" role="img" aria-label={label || "Chance history"}>
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="h-full w-full cursor-crosshair"
+      role="img"
+      aria-label={label || "Chance history"}
+      onMouseMove={onMove}
+      onMouseLeave={() => setHover(null)}
+    >
       {(drawn[0]?.frame.ticks ?? []).map((tick, index) => (
         <g key={`${tick.label}-${index}`}>
-          <line x1={padX} x2={width - 56} y1={tick.y} y2={tick.y} stroke="rgba(255,255,255,0.16)" strokeDasharray="2 6" />
+          <line x1={padX} x2={width - 36} y1={tick.y} y2={tick.y} stroke="rgba(255,255,255,0.16)" strokeDasharray="2 6" />
           <text x={width - 6} y={tick.y + 4} fill="#8d8d98" fontSize="12" textAnchor="end">
             {tick.label}
           </text>
         </g>
       ))}
-      {drawn.map((item) => {
-        const last = item.frame.dots[item.frame.dots.length - 1];
-        const pct = Math.round(item.stamps[item.stamps.length - 1].priceTenths / 10);
-        return (
-          <g key={item.name}>
-            <path d={stepPath(item.frame.dots)} fill="none" stroke={item.color} strokeWidth="2.2" />
-            <text x={last.x + 8} y={last.y - 16} fill={item.color} fontSize="11" fontWeight="600">
-              {item.name}
+      {drawn.map((item) => (
+        <path
+          key={item.key}
+          className={intro ? "chart-draw" : undefined}
+          pathLength={1}
+          d={stepPath(item.frame.dots)}
+          fill="none"
+          stroke={item.color}
+          strokeWidth={hover?.rows.some((row) => row.key === item.key) ? 3.1 : 2.2}
+          opacity={!hover || hover.rows.some((row) => row.key === item.key) ? 1 : 0.35}
+        />
+      ))}
+      {placeEndLabels(drawn).map((item) => (
+        <g key={item.key}>
+          <circle cx={item.x} cy={item.dotY} r="3.5" fill={item.color} />
+          {compact ? (
+            <text x={item.x + 10} y={item.labelY + 4} fill={item.color} fontSize="12" fontWeight="700">
+              {item.pct}%
             </text>
-            <circle cx={last.x} cy={last.y} r="3.5" fill={item.color} />
-            <text x={last.x + 10} y={last.y + 4} fill={item.color} fontSize="12" fontWeight="700">
-              {pct}%
-            </text>
-          </g>
-        );
-      })}
+          ) : (
+            <>
+              <text x={item.x + 10} y={item.labelY - 4} fill={item.color} fontSize="11" fontWeight="600">
+                {item.short}
+              </text>
+              <text x={item.x + 10} y={item.labelY + 10} fill={item.color} fontSize="12" fontWeight="700">
+                {item.pct}%
+              </text>
+            </>
+          )}
+        </g>
+      ))}
+      {axisTimes(drawn[0]?.stamps ?? []).map((tick, index, all) => (
+        <text key={`${tick}-${index}`} x={padX + (index * (width - padX * 2 - 48)) / Math.max(1, all.length - 1)} y={height - 2} fill="#8d8d98" fontSize="11">
+          {tick}
+        </text>
+      ))}
+      {hover ? (
+        <g>
+          <line x1={hover.x} x2={hover.x} y1={padY} y2={height - 16} stroke="rgba(255,255,255,0.45)" />
+          {hover.rows.map((row, index) => (
+            <g key={row.key}>
+              <circle cx={hover.x} cy={row.y} r="4.5" fill={row.color} stroke="#1a1a1a" strokeWidth="1.5" />
+              <text x={hover.x + 8} y={18 + index * 16} fill={row.color} fontSize="12" fontWeight="700">
+                {row.name}: {row.pct}%
+              </text>
+            </g>
+          ))}
+        </g>
+      ) : null}
+      <rect x={padX} y={0} width={Math.max(1, plotWidth)} height={height} fill="transparent" />
     </svg>
   );
+}
+
+function shortName(name: string) {
+  const trimmed = name.replace(/\s+(FC|CF)$/i, "").trim();
+  if (trimmed.length <= 22) return trimmed;
+  const parts = trimmed.split(/\s+/);
+  return parts.slice(-2).join(" ");
+}
+
+function placeEndLabels(drawn: { key: string; name: string; color: string; stamps: { priceTenths: number }[]; frame: { dots: { x: number; y: number }[] } }[]) {
+  const rows = drawn.map((item) => {
+    const last = item.frame.dots[item.frame.dots.length - 1] ?? { x: 0, y: 0 };
+    return {
+      key: item.key,
+      name: item.name,
+      short: shortName(item.name),
+      color: item.color,
+      x: last.x,
+      dotY: last.y,
+      labelY: last.y,
+      pct: Math.round(item.stamps[item.stamps.length - 1].priceTenths / 10),
+    };
+  });
+  rows.sort((left, right) => left.dotY - right.dotY);
+  for (let index = 1; index < rows.length; index += 1) {
+    const gap = rows[index].labelY - rows[index - 1].labelY;
+    if (gap < 18) rows[index].labelY = rows[index - 1].labelY + 18;
+  }
+  return rows;
 }
 
 function lastPrice(points: ChartInput[]) {
   const last = points.at(-1);
   if (typeof last === "number") return last;
   return last?.priceTenths ?? 500;
+}
+
+function axisTimes(stamps: { ts: number }[]) {
+  if (stamps.length === 0) return [];
+  const first = stamps[0];
+  const last = stamps[stamps.length - 1];
+  const picks = stamps.length < 3 ? stamps : [first, stamps[Math.floor(stamps.length / 2)], last];
+  const span = last.ts - first.ts;
+  const dates = span > 36 * 60 * 60 * 1000;
+  return picks.map((point) =>
+    new Intl.DateTimeFormat("en-US", dates ? { month: "short", day: "numeric" } : { hour: "numeric", minute: "2-digit" }).format(new Date(point.ts)),
+  );
+}
+
+export function ChartLoading({ height = 250 }: { height?: number }) {
+  return (
+    <div className="relative w-full overflow-hidden" style={{ height }} aria-busy="true" aria-label="Loading chart">
+      <svg viewBox="0 0 640 220" className="h-full w-full" aria-hidden>
+        {[48, 100, 152].map((y) => (
+          <line key={y} x1="12" x2="604" y1={y} y2={y} stroke="rgba(255,255,255,0.1)" strokeDasharray="2 6" />
+        ))}
+        <path
+          d="M12 168 H120 V132 H230 V118 H340 V96 H460 V78 H600"
+          fill="none"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </svg>
+      <div className="chart-shimmer pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+    </div>
+  );
 }
 
 export function PnlChart({

@@ -49,7 +49,7 @@ export default async function TraderPage({ params }: { params: Promise<{ name: s
         <div className="flex items-end justify-between">
           <div>
             <h2 className="text-sm text-[#9a9aa6]">Profit/Loss</h2>
-            <p className={`text-4xl font-semibold ${trader.pnlMicro < 0 ? "text-[#ff8d97]" : ""}`}>{formatUsd(trader.pnlMicro)}</p>
+            <p className={`text-4xl font-semibold ${trader.pnlMicro < 0 ? "text-[#ff8d97]" : "text-[#43ae53]"}`}>{formatUsd(trader.pnlMicro)}</p>
             <p className="text-sm text-[#8d8d98]">All time</p>
           </div>
         </div>

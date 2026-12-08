@@ -1,6 +1,8 @@
 import { ComboScreen } from "@/components/trade/combo-screen";
 import type { SlipLeg } from "@/components/trade/state";
+import { comboWindowOpen } from "@bagwork/engine";
 import { listQuestions } from "@/lib/db";
+import { comboConflict, slipFromQuestion } from "@/lib/parlay";
 import { readSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -15,27 +17,16 @@ export default async function ComboPage({
     listQuestions().catch(() => []),
     readSession().catch(() => null),
   ]);
-  const preset: SlipLeg[] =
-    query.preset === "hot"
-      ? questions
-          .flatMap((question) => {
-            const outcome = question.outcomes.find((item) => item.priceTenths > 80 && item.priceTenths < 920);
-            if (!outcome) return [];
-            return [
-              {
-                questionId: question.id,
-                outcomeId: outcome.id,
-                title: question.title,
-                name: outcome.name,
-                priceTenths: outcome.priceTenths,
-                color: outcome.color,
-                badge: outcome.badge,
-                side: "yes" as const,
-              },
-            ];
-          })
-          .slice(0, 3)
-      : [];
+  const preset: SlipLeg[] = [];
+  for (const question of questions) {
+    if (!comboWindowOpen(question.closesAt)) continue;
+    const outcome = question.outcomes.find((item) => item.priceTenths > 80 && item.priceTenths < 920);
+    if (!outcome) continue;
+    const leg = slipFromQuestion(question, outcome, "yes");
+    if (comboConflict(preset, leg)) continue;
+    preset.push(leg);
+    if (preset.length >= 2) break;
+  }
 
   return (
     <ComboScreen
@@ -44,6 +35,10 @@ export default async function ComboPage({
       query={query.q ?? ""}
       signedIn={Boolean(session)}
       cashMicro={session?.cashMicro ?? 0}
+      league={query.league}
+      category={query.category}
+      pace={query.pace}
+      venue={query.venue}
     />
   );
 }

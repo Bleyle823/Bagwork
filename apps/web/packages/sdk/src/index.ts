@@ -9,9 +9,9 @@ export type ProgramIds = {
 };
 
 export const DEVNET_IDS: ProgramIds = {
-  markets: process.env.NEXT_PUBLIC_MARKETS_PROGRAM ?? "FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q",
-  combo: process.env.NEXT_PUBLIC_COMBO_PROGRAM ?? "2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN",
-  vault: process.env.NEXT_PUBLIC_VAULT_PROGRAM ?? "",
+  markets: process.env.NEXT_PUBLIC_MARKETS_PROGRAM ?? "GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7",
+  combo: process.env.NEXT_PUBLIC_COMBO_PROGRAM ?? "6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa",
+  vault: process.env.NEXT_PUBLIC_VAULT_PROGRAM ?? "GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv",
   usdcMint: process.env.NEXT_PUBLIC_USDC_MINT ?? "",
   cluster: "devnet",
 };
@@ -23,8 +23,8 @@ export type VaultBalances = {
 };
 
 export type QuoteRequest = {
-  legs: { marketId: string; side: "yes" | "no"; exclusionKeys: string[] }[];
-  stakeMicro: number;
+  legs: { market_ticker: string; side: "yes" | "no"; venue?: "polymarket" | "kalshi" }[];
+  bet_amount: number;
 };
 
 export type BookTouch = {
@@ -47,6 +47,8 @@ export const bagwork = {
   programs: () => DEVNET_IDS,
   touches: () => getJson<{ touches: BookTouch[] }>("/api/touches"),
   quote: (body: QuoteRequest) =>
-    getJson("/api/combos/quote", { method: "POST", body: JSON.stringify(body) }),
+    getJson("/api/v1/quote-requests", { method: "POST", body: JSON.stringify(body) }),
+  commit: (id: string, body: { expected_version: number; displayed_quote_id: string; displayed_quote_book_seq: number; min_payout_odds_seen: number }) =>
+    getJson(`/api/v1/quote-requests/${id}/commit`, { method: "POST", body: JSON.stringify(body) }),
   vault: () => getJson<VaultBalances>("/api/vault"),
 };

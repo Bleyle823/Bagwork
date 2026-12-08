@@ -6,7 +6,7 @@ REA on that program id needs a local program binary. The public RPC serves accou
 
 ## Status machine
 
-1. The taker opens a quote request with 1 to 5 legs and a stake. A leg is a Polymarket `condition_id` plus a side, or a Kalshi ticker. Two legs whose `exclusion_keys` overlap are rejected.
+1. The taker opens a quote request with 1 to 5 legs and a stake. A Polymarket leg is the Gamma `condition_id` plus a side. A Kalshi leg is the market ticker plus a side. Two legs whose `exclusion_keys` overlap are rejected. Singles never go through this path: they trade the Polymarket CLOB mid on the Bagwork book.
 2. Makers submit a payout. Odds apply to the stake after the 1% taker fee. The best quote sits on top. A quote expires on its own timestamp.
 3. The taker commits. The maker has a few seconds to confirm. If the maker misses, nothing moves and the request stays open.
 4. Confirmation locks the taker stake and the maker collateral in one transaction. Status becomes confirmed, then executed.
@@ -16,6 +16,8 @@ REA on that program id needs a local program binary. The public RPC serves accou
    - A leg is voided before a loss. Both sides are released, including the taker fee.
 
 The fee rate is stored on the position when it opens. Settlement does not change it.
+
+The indexer reads Polymarket Gamma (`condition_id`, closed `outcomePrices`) and Kalshi (`/markets/{ticker}` `result`) and calls `settle` with win, lose, or void. It does not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
 
 ## Bagwork instructions
 

@@ -5,10 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/mark";
 import { Modal } from "@/components/ui";
+import { explorerAccount } from "@/lib/explorer";
 import { formatUsd } from "@/lib/money";
 import type { SessionView } from "@/lib/types";
+import { ChainPill } from "./demo-strip";
+import { requestWalletDisconnect } from "./appkit-bus";
+import { notifySessionUpdated, onSessionUpdated } from "@/lib/session-sync";
 import { DepositDialog } from "./deposit";
-import { useAuth } from "./state";
+import { useAuth, useSession } from "./state";
 
 const tabs = [
   ["/markets", "All"],
@@ -20,7 +24,8 @@ const tabs = [
   ["/finance", "Finance"],
 ];
 
-export function Shell({ session, children }: { session: SessionView | null; children: React.ReactNode }) {
+export function Shell({ children }: { session?: SessionView | null; children: React.ReactNode }) {
+  const session = useSession();
   const pathname = usePathname();
   const openAuth = useAuth();
   const router = useRouter();
@@ -28,8 +33,40 @@ export function Shell({ session, children }: { session: SessionView | null; chil
   const [searchOpen, setSearchOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
+  const [cashMicro, setCashMicro] = useState(session?.cashMicro ?? 0);
   const combo = pathname.startsWith("/combo");
+
+  useEffect(() => {
+    setCashMicro(session?.cashMicro ?? 0);
+  }, [session?.cashMicro]);
+
+  function pullSession() {
+    void fetch("/api/session")
+      .then((response) => response.json())
+      .then((body) => {
+        if (typeof body.session?.cashMicro === "number") setCashMicro(body.session.cashMicro);
+      })
+      .catch(() => undefined);
+  }
+
+  function signOut() {
+    void (async () => {
+      await requestWalletDisconnect();
+      await fetch("/api/session", { method: "DELETE" });
+      setMenuOpen(false);
+      setCashMicro(0);
+      notifySessionUpdated();
+    })();
+  }
+
+  useEffect(() => {
+    if (!session) return;
+    pullSession();
+  }, [menuOpen, session?.accountId]);
+
+  useEffect(() => onSessionUpdated(pullSession), []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -61,6 +98,9 @@ export function Shell({ session, children }: { session: SessionView | null; chil
             <Link href="/markets" className={pathname.startsWith("/markets") || pathname === "/" ? "text-white" : "hover:text-white"}>
               Markets
             </Link>
+            <Link href="/portfolio" className={pathname.startsWith("/portfolio") ? "text-white" : "hover:text-white"}>
+              Portfolio
+            </Link>
             <Link href="/social" className={pathname.startsWith("/social") || pathname.startsWith("/traders") ? "text-white" : "hover:text-white"}>
               Social
             </Link>
@@ -81,6 +121,7 @@ export function Shell({ session, children }: { session: SessionView | null; chil
             <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-[#a1a1aa]">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
+            <ChainPill />
             <div className="relative">
               <button type="button" aria-label="Language" onClick={() => setLangOpen((open) => !open)} className="grid h-9 w-9 place-items-center rounded-full text-[#c8c8d0] hover:bg-white/5">
                 <Globe />
@@ -91,19 +132,46 @@ export function Shell({ session, children }: { session: SessionView | null; chil
                 </div>
               ) : null}
             </div>
+            <button
+              type="button"
+              onClick={() => (session ? setDepositOpen(true) : openAuth())}
+              className="rounded-full bg-[#7c6bff] px-4 py-1.5 text-sm font-medium text-white"
+            >
+              Deposit
+            </button>
             {session ? (
               <div className="relative">
-                <button type="button" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)} className="rounded-full bg-[#272727] px-3 py-1.5 text-sm">
-                  {formatUsd(session.cashMicro)} · {session.displayName}
+                <button type="button" aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((open) => !open)} className="max-w-[280px] truncate rounded-full bg-[#272727] px-3 py-1.5 text-sm">
+                  Test USDC {formatUsd(cashMicro)} · {session.email ?? session.displayName}
                 </button>
                 {menuOpen ? (
-                  <div role="menu" className="absolute right-0 top-11 z-40 w-60 rounded-xl bg-[#272727] p-2 shadow-xl">
+                  <div role="menu" className="absolute right-0 top-11 z-40 w-80 rounded-xl bg-[#272727] p-2 shadow-xl">
                     <div className="flex items-center gap-2 px-2 py-2">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#3a3a42] text-[11px]">{session.displayName.slice(0, 2).toUpperCase()}</span>
-                      <span>
-                        <span className="block text-sm font-medium">{session.displayName}</span>
-                        <span className="block text-xs text-[#8e8e98]">{formatUsd(session.cashMicro)} cash</span>
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#3a3a42] text-[11px]">{(session.email ?? session.displayName).slice(0, 2).toUpperCase()}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{session.email ?? session.displayName}</span>
+                        {session.email && session.email !== session.displayName ? (
+                          <span className="block truncate text-xs text-[#8e8e98]">{session.displayName}</span>
+                        ) : null}
+                        <span className="block text-xs text-[#8e8e98]">Test USDC {formatUsd(cashMicro)}</span>
                       </span>
+                    </div>
+                    <div className="mx-2 mb-2 rounded-lg bg-black/25 px-2 py-2">
+                      <a href={explorerAccount(session.address)} target="_blank" rel="noreferrer" className="block break-all font-mono text-[11px] leading-4 text-[#d7d7de] hover:text-white">
+                        {session.address}
+                      </a>
+                      <button
+                        type="button"
+                        className="mt-2 text-xs text-[#c4b6ff]"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(session.address).then(() => {
+                            setCopied(true);
+                            window.setTimeout(() => setCopied(false), 1500);
+                          });
+                        }}
+                      >
+                        {copied ? "Copied" : "Copy address"}
+                      </button>
                     </div>
                     <Link href="/portfolio" role="menuitem" onClick={() => setMenuOpen(false)} className="block rounded-lg px-2 py-2 text-sm hover:bg-white/5">
                       Portfolio
@@ -115,22 +183,15 @@ export function Shell({ session, children }: { session: SessionView | null; chil
                       type="button"
                       role="menuitem"
                       className="block w-full rounded-lg px-2 py-2 text-left text-sm text-[#8e8e98] hover:bg-white/5"
-                      onClick={async () => {
-                        await fetch("/api/session", { method: "DELETE" });
-                        setMenuOpen(false);
-                        router.refresh();
-                      }}
+                      onClick={signOut}
                     >
                       Sign out
                     </button>
                   </div>
                 ) : null}
               </div>
-            ) : (
-              <button type="button" onClick={openAuth} className="rounded-full bg-[#272727] px-4 py-1.5 text-sm">
-                Sign in
-              </button>
-            )}
+            ) : null}
+            <span id="bagwork-sign-in" className={session ? "hidden" : "relative z-40 inline-flex"} />
           </div>
         </div>
         {combo ? null : (

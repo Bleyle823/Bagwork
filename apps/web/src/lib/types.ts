@@ -36,6 +36,8 @@ export type QuestionView = {
   live: LiveView | null;
   meta: Record<string, string> | null;
   imageUrl: string | null;
+  source: "polymarket" | "kalshi";
+  exclusionKeys: string[];
   outcomes: OutcomeView[];
 };
 
@@ -44,6 +46,7 @@ export type SessionView = {
   address: string;
   displayName: string;
   cashMicro: number;
+  email?: string | null;
 };
 
 export type CandlePoint = {
@@ -78,6 +81,7 @@ export type PositionView = {
 export type OrderView = {
   id: string;
   questionId: string;
+  questionSlug?: string;
   title: string;
   outcomeId: string;
   name: string;
@@ -96,6 +100,8 @@ export type ComboView = {
   status: string;
   makerName: string;
   createdAt: string;
+  lockSignature?: string | null;
+  settleSignature?: string | null;
   legs: {
     questionId: string;
     outcomeId: string;
@@ -104,7 +110,18 @@ export type ComboView = {
     priceTenths: number;
     color: string;
     badge: string;
+    side?: "yes" | "no";
   }[];
+};
+
+export type QuoteRequestView = {
+  id: string;
+  status: string;
+  stakeMicro: number;
+  userCostMicro: number;
+  feeMicro: number;
+  expiresAt: string;
+  legs: ComboView["legs"];
 };
 
 export type BoardQuery = {
@@ -115,4 +132,5 @@ export type BoardQuery = {
   q?: string;
   closing?: string;
   sort?: string;
+  venue?: string;
 };

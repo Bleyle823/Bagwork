@@ -1,10 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Modal } from "@/components/ui";
-import { postJson } from "@/lib/post";
 import type { SessionView } from "@/lib/types";
+import { onSessionUpdated } from "@/lib/session-sync";
+import { requestWalletLogin } from "./appkit-bus";
 
 export type SlipLeg = {
   questionId: string;
@@ -14,7 +13,10 @@ export type SlipLeg = {
   priceTenths: number;
   color: string;
   badge: string;
+  imageUrl?: string | null;
   side: "yes" | "no";
+  venue?: "polymarket" | "kalshi";
+  exclusionKeys?: string[];
 };
 
 type ComboApi = {
@@ -29,6 +31,7 @@ type ComboApi = {
 
 const ComboContext = createContext<ComboApi | null>(null);
 const AuthContext = createContext<() => void>(() => undefined);
+const SessionContext = createContext<SessionView | null>(null);
 
 export function useCombo() {
   const value = useContext(ComboContext);
@@ -40,17 +43,32 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-export function Providers({ session, children }: { session: SessionView | null; children: React.ReactNode }) {
-  const router = useRouter();
+export function useSession() {
+  return useContext(SessionContext);
+}
+
+export function Providers({ session: initial, children }: { session: SessionView | null; children: React.ReactNode }) {
   const [legs, setLegs] = useState<SlipLeg[]>([]);
   const [stake, setStake] = useState("4");
-  const [authOpen, setAuthOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [session, setSession] = useState<SessionView | null>(initial);
+
+  useEffect(() => {
+    setSession(initial);
+  }, [initial?.accountId, initial?.address, initial?.cashMicro, initial?.email]);
 
   useEffect(() => {
     fetch("/api/session").catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    return onSessionUpdated(() => {
+      void fetch("/api/session")
+        .then((response) => response.json())
+        .then((body) => {
+          setSession(body.session ?? null);
+        })
+        .catch(() => undefined);
+    });
   }, []);
 
   const combo = useMemo<ComboApi>(
@@ -78,52 +96,11 @@ export function Providers({ session, children }: { session: SessionView | null; 
     [legs, stake],
   );
 
-  async function signIn(event: React.FormEvent) {
-    event.preventDefault();
-    setPending(true);
-    setError(null);
-    const response = await postJson("/api/session", { displayName: name });
-    const body = await response.json();
-    setPending(false);
-    if (!response.ok) {
-      setError(body.error ?? "Could not sign in.");
-      return;
-    }
-    setAuthOpen(false);
-    router.refresh();
-  }
-
   return (
-    <ComboContext.Provider value={combo}>
-      <AuthContext.Provider value={() => setAuthOpen(true)}>
-        {children}
-        <Modal open={authOpen} title="Sign in" onClose={() => setAuthOpen(false)}>
-          <p className="text-sm text-[#b7b7c2]">
-            {process.env.NEXT_PUBLIC_PRIVY_APP_ID
-              ? "Sign in with Privy. The embedded Solana wallet is the one that can enable trading on devnet."
-              : "Privy is not configured, so this opens a devnet session in the app. Set NEXT_PUBLIC_PRIVY_APP_ID to use an embedded wallet. Nothing here is a mainnet deposit."}
-          </p>
-          <form onSubmit={signIn} className="mt-4 space-y-3">
-            <label className="block text-sm">
-              Display name
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                required
-                minLength={3}
-                maxLength={20}
-                className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2"
-                placeholder="nora"
-              />
-            </label>
-            {error ? <p className="text-sm text-[#ff8d97]">{error}</p> : null}
-            <button type="submit" disabled={pending} className="w-full rounded-full bg-[#ff5a1f] py-3 font-medium text-white disabled:opacity-60">
-              {pending ? "Creating wallet…" : process.env.NEXT_PUBLIC_PRIVY_APP_ID ? "Continue" : "Create devnet session"}
-            </button>
-          </form>
-          {session ? <p className="mt-3 text-xs text-[#8d8d98]">Signed in as {session.displayName}. Creating another wallet starts a fresh balance.</p> : null}
-        </Modal>
-      </AuthContext.Provider>
-    </ComboContext.Provider>
+    <SessionContext.Provider value={session}>
+      <ComboContext.Provider value={combo}>
+        <AuthContext.Provider value={() => requestWalletLogin()}>{children}</AuthContext.Provider>
+      </ComboContext.Provider>
+    </SessionContext.Provider>
   );
 }

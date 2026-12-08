@@ -1,16 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatAsk, formatShares, formatUsd } from "@/lib/money";
+import { formatAmerican, formatAsk, formatUsd } from "@/lib/money";
+import { requestQuotes } from "@/lib/quotes";
 import type { QuestionView } from "@/lib/types";
 import { Crest } from "./bits";
-import { useAuth, useCombo } from "./state";
+import { explorerTx } from "@/lib/explorer";
+import { comboConflict, slipFromQuestion, venueLabel } from "@/lib/parlay";
+import { useCombo } from "./state";
+import { useWalletSigner } from "./appkit-bus";
+import { placeAndLock } from "./lock-flow";
+import { useSendTx } from "./send-chain";
 
-function american(tenths: number) {
-  const p = Math.min(0.99, Math.max(0.01, tenths / 1000));
-  if (p >= 0.5) return `-${Math.round((p / (1 - p)) * 100)}`;
-  return `+${Math.round(((1 - p) / p) * 100)}`;
+function complement(tenths: number) {
+  return Math.min(999, Math.max(1, 1000 - tenths));
 }
 
 export function Ticket({
@@ -25,8 +29,9 @@ export function Ticket({
   initialOutcomeId?: string;
 }) {
   const router = useRouter();
-  const openAuth = useAuth();
   const combo = useCombo();
+  const sendTx = useSendTx();
+  const { canSign } = useWalletSigner();
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [mode, setMode] = useState<"market" | "limit">("market");
   const fallbackId = question.outcomes.find((outcome) => outcome.name !== "Draw" && outcome.name !== "Field")?.id ?? question.outcomes[0].id;
@@ -37,53 +42,80 @@ export function Ticket({
     setOverrideId(undefined);
   }
   const outcomeId = overrideId ?? initialOutcomeId ?? fallbackId;
-  const [odds, setOdds] = useState<"cents" | "us">("cents");
+  const [odds, setOdds] = useState<"cents" | "us">("us");
+  const [pole, setPole] = useState<"yes" | "no">("yes");
   const [amount, setAmount] = useState("0");
   const [limit, setLimit] = useState("50");
-  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [deposit, setDeposit] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [quote, setQuote] = useState<{
+    maker: string;
+    payoutMicro: number;
+    multiplier: number;
+    feeMicro: number;
+    requestId?: string;
+  } | null>(null);
+  const [lockSig, setLockSig] = useState<string | null>(null);
 
   const outcome = question.outcomes.find((item) => item.id === outcomeId) ?? question.outcomes[0];
-  const paired = question.outcomes.length === 2;
+  const namedYesNo = question.outcomes.length === 2 && question.outcomes.every((item) => /^(yes|no)$/i.test(item.name));
+  const paired = question.outcomes.length === 2 && namedYesNo;
+  const yesNo = !namedYesNo;
   function showPrice(tenths: number) {
-    return odds === "us" ? american(tenths) : formatAsk(tenths);
+    return odds === "us" ? formatAmerican(tenths) : formatAsk(tenths);
   }
-  const price = side === "buy" ? outcome.priceTenths : Math.max(1, outcome.priceTenths - 10);
+  const quoted = pole === "no" ? complement(outcome.priceTenths) : outcome.priceTenths;
+  const price = side === "buy" ? quoted : Math.max(1, quoted - 10);
   const dollars = Number(amount);
-  const shares = Number.isFinite(dollars) && dollars > 0 ? (dollars * 1000) / price : 0;
+  const legSide: "yes" | "no" = side === "sell" ? (pole === "yes" ? "no" : "yes") : pole;
 
-  async function trade() {
-    if (!signedIn) {
-      openAuth();
+  useEffect(() => {
+    if (!Number.isFinite(dollars) || dollars < 1 || dollars > 1000) {
+      setQuote(null);
       return;
     }
-    if (!Number.isFinite(dollars) || dollars < 1) {
-      setMessage("Enter at least $1.");
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      requestQuotes([{ outcomeId: outcome.id, side: legSide }], dollars, controller.signal)
+        .then((body) => {
+          const best = body.quotes?.[0];
+          if (!best) {
+            setQuote(null);
+            setMessage(body.error ?? "No quote on this outcome right now. Sign in and try again.");
+            return;
+          }
+          setQuote({
+            maker: best.maker,
+            payoutMicro: best.payoutMicro,
+            multiplier: best.multiplier,
+            feeMicro: body.feeMicro ?? 0,
+            requestId: body.requestId,
+          });
+          setMessage(null);
+        })
+        .catch((error: Error) => {
+          if (error.name !== "AbortError") {
+            setQuote(null);
+            setMessage(error.message);
+          }
+        });
+    }, 180);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [dollars, outcome.id, legSide]);
+
+  function addLeg() {
+    const leg = slipFromQuestion(question, outcome, pole);
+    const problem = comboConflict(combo.legs, leg);
+    if (problem) {
+      setMessage(problem);
       return;
     }
-    setPending(true);
-    setMessage(null);
-    const response = await fetch("/api/orders", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        outcomeId,
-        side,
-        mode,
-        amountUsd: dollars,
-        priceCents: mode === "limit" ? Number(limit) : undefined,
-      }),
-    });
-    const body = await response.json();
-    setPending(false);
-    if (!response.ok) {
-      setMessage(body.error ?? "Order failed.");
-      if (String(body.error).includes("Not enough")) setDeposit(true);
-      return;
-    }
-    setMessage(body.rested ? "Order is resting on the book." : `${side === "buy" ? "Bought" : "Sold"} ${body.outcomeName} at ${(body.avgPrice / 10).toFixed(1)}c`);
-    router.refresh();
+    combo.add(leg);
+    router.push("/combo");
   }
 
   async function addCash(value: number) {
@@ -102,10 +134,86 @@ export function Ticket({
     router.refresh();
   }
 
-  const cost = Number.isFinite(dollars) ? dollars : 0;
-  const short = signedIn && cost > cashMicro / 1_000_000;
+  async function place() {
+    if (mode === "limit") {
+      setMessage("Limit waits on the Bagwork book. Use market to take a 1-leg quote.");
+      return;
+    }
+    if (!quote || !Number.isFinite(dollars) || dollars < 1) return;
+    setPending(true);
+    setMessage(null);
+    const payload = {
+      outcomeId: outcome.id,
+      side,
+      pole,
+      mode: "market" as const,
+      amountUsd: dollars,
+      maker: quote.maker,
+      requestId: quote.requestId,
+    };
+    try {
+      setMessage("Approve the lock in Reown or your wallet.");
+      const result = await placeAndLock({
+        canSign,
+        signedIn,
+        sendTx,
+        onStatus: setMessage,
+        async refreshQuote() {
+          const fresh = await requestQuotes([{ outcomeId: outcome.id, side: legSide }], dollars);
+          const best = fresh.quotes?.[0];
+          if (!best) throw new Error("No quote on this outcome right now. Try again.");
+          payload.maker = best.maker;
+          payload.requestId = best.requestId;
+          setQuote({
+            maker: best.maker,
+            payoutMicro: best.payoutMicro,
+            multiplier: best.multiplier,
+            feeMicro: fresh.feeMicro ?? 0,
+            requestId: best.requestId,
+          });
+        },
+        async submit() {
+          const response = await fetch("/api/orders", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const body = await response.json();
+          if (!response.ok) throw new Error(body.error ?? "Could not place that bet.");
+          return body as { transaction?: string; signature?: string; maker?: string; payoutMicro?: number };
+        },
+        async confirm(signature, placed) {
+          setLockSig(signature);
+          const confirm = await fetch("/api/combos/confirm", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              legs: [{ outcomeId: outcome.id, side: legSide }],
+              stakeUsd: dollars,
+              maker: payload.maker,
+              signature,
+              requestId: payload.requestId,
+            }),
+          });
+          const body = await confirm.json();
+          if (!confirm.ok) throw new Error(body.error ?? "Lock landed but Bagwork could not record it.");
+          return { ...placed, ...body, signature };
+        },
+      });
+      const sig = typeof result.signature === "string" ? result.signature : null;
+      if (sig) setLockSig(sig);
+      setMessage(`${result.maker ?? quote.maker} filled. Pays ${formatUsd(result.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not place that bet.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   const choices = paired ? question.outcomes : [outcome];
+  const label = yesNo ? (pole === "yes" ? "Yes" : "No") : outcome.name;
+  const action = side === "buy" ? "Buy" : "Sell";
 
   return (
     <aside aria-label="Trade" className="rounded-2xl bg-[#272727] p-4 lg:sticky lg:top-24">
@@ -137,27 +245,45 @@ export function Ticket({
           <option value="limit">Limit</option>
         </select>
       </div>
-      <div className={`grid gap-2 ${paired ? "grid-cols-2" : "grid-cols-1"}`}>
-        {choices.map((item) => {
-          const quote = side === "buy" ? item.priceTenths : Math.max(1, item.priceTenths - 10);
-          const selected = outcomeId === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => setOverrideId(item.id)}
-              className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-white text-black" : "bg-[#2a2a30] text-[#d7d7de]"}`}
-            >
-              {item.name} {showPrice(quote)}
-            </button>
-          );
-        })}
+      <div className={`grid gap-2 ${paired || yesNo ? "grid-cols-2" : "grid-cols-1"}`}>
+        {yesNo
+          ? (["yes", "no"] as const).map((item) => {
+              const tenths = item === "yes" ? outcome.priceTenths : complement(outcome.priceTenths);
+              const quotePx = side === "buy" ? tenths : Math.max(1, tenths - 10);
+              const selected = pole === item;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setPole(item)}
+                  className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-white text-black" : "bg-[#2a2a30] text-[#d7d7de]"}`}
+                >
+                  {item === "yes" ? "Yes" : "No"} {showPrice(quotePx)}
+                </button>
+              );
+            })
+          : choices.map((item) => {
+              const quotePx = side === "buy" ? item.priceTenths : Math.max(1, item.priceTenths - 10);
+              const selected = outcomeId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setOverrideId(item.id)}
+                  className={`rounded-xl px-3 py-3 text-sm font-medium ${selected ? "bg-white text-black" : "bg-[#2a2a30] text-[#d7d7de]"}`}
+                >
+                  {item.name} {showPrice(quotePx)}
+                </button>
+              );
+            })}
       </div>
       {mode === "limit" ? (
         <label className="mt-3 block text-xs text-[#9a9aa6]">
           Limit price, cents
           <input value={limit} onChange={(event) => setLimit(event.target.value)} inputMode="decimal" className="mt-1 w-full rounded-xl bg-black/30 px-3 py-2 text-base text-white" />
+          <span className="mt-1 block">Limit is not live. The Bagwork CLOB is not matching yet. Use market.</span>
         </label>
       ) : null}
       <div className="mt-4 flex items-end justify-between">
@@ -180,13 +306,36 @@ export function Ticket({
         </button>
       </div>
       <div className="mt-4 flex items-end justify-between">
-        <span className="text-sm text-[#9a9aa6]">{side === "buy" ? "To win" : "You receive"}</span>
-        <span className="text-3xl font-semibold text-[#3dd68c]">{formatUsd(Math.round(shares * 1_000_000))}</span>
+        <span className="text-sm text-[#9a9aa6]">To win</span>
+        <span className="text-3xl font-semibold text-[#3dd68c]">{quote ? formatUsd(quote.payoutMicro) : "—"}</span>
       </div>
-      <p className="text-right text-xs text-[#8d8d98]">{formatShares(Math.round(shares * 1_000_000))} shares</p>
+      <p className="text-right text-xs text-[#8d8d98]">
+        {quote ? `${quote.maker} · ${quote.multiplier.toFixed(2)}x · 1% fee ${formatUsd(quote.feeMicro)}` : `${showPrice(price)} on Polymarket`}
+      </p>
+      <p className="mt-3 text-xs text-[#9a9aa6]">
+        The number on screen is the {venueLabel(question.source)} book. Bagwork fills a 1-leg quote into your vault. It does not send the order to {venueLabel(question.source)} and it does not move this chart.
+        {side === "sell" ? " Sell takes the other side (a No quote if you sell Yes)." : ""}
+      </p>
       {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
-      <button type="button" disabled={pending} onClick={trade} className="mt-4 w-full rounded-xl bg-[#f6600a] py-3 font-medium text-white disabled:opacity-60">
-        {!signedIn ? "Sign in to trade" : short ? `Deposit ${formatUsd(Math.max(0, Math.round((cost - cashMicro / 1_000_000) * 1_000_000)))}` : pending ? "Sending…" : `${side === "buy" ? "Buy" : "Sell"} ${outcome.name}`}
+      {lockSig && explorerTx(lockSig) ? (
+        <a href={explorerTx(lockSig)!} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-[#c4b6ff]">
+          View on Solana explorer
+        </a>
+      ) : null}
+      <button
+        type="button"
+        disabled={pending || mode === "limit" || !quote || dollars < 1 || dollars > 1000}
+        onClick={() => void place()}
+        className="mt-4 w-full rounded-xl bg-[#7c6bff] py-3 font-medium text-white disabled:opacity-50"
+      >
+        {pending
+          ? canSign
+            ? "Approve lock…"
+            : "Connect in Reown…"
+          : `${action} ${label}${quote ? ` ${formatUsd(Math.round(dollars * 1_000_000))}` : ""}`}
+      </button>
+      <button type="button" onClick={addLeg} className="mt-2 w-full rounded-xl bg-[#2a2a30] py-3 text-sm text-white">
+        Add {label} to Combo
       </button>
       {deposit ? (
         <div className="mt-3 rounded-xl bg-black/30 p-3 text-sm">
@@ -200,24 +349,8 @@ export function Ticket({
           </div>
         </div>
       ) : null}
-      <button
-        type="button"
-        className="mt-3 w-full py-2 text-sm text-[#c4b6ff]"
-        onClick={() => {
-          combo.add({
-            questionId: question.id,
-            outcomeId: outcome.id,
-            title: question.title,
-            name: outcome.name,
-            priceTenths: outcome.priceTenths,
-            color: outcome.color,
-            badge: outcome.badge,
-            side: "yes",
-          });
-          router.push("/combo");
-        }}
-      >
-        Build a Combo
+      <button type="button" className="mt-3 w-full py-2 text-sm text-[#c4b6ff]" onClick={() => router.push("/combo")}>
+        Open Combo
       </button>
     </aside>
   );

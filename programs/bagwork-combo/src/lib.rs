@@ -8,9 +8,9 @@
 
 use anchor_lang::prelude::*;
 
-declare_id!("2rMfsDQZWvqBM3vM1kyFN2DvKNhkQbcd5xH6BPUw1hoN");
+declare_id!("6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa");
 
-pub const MARKETS_PROGRAM: Pubkey = pubkey!("FTcRz2h8ksWjWAuCZZR1tcYD57FAa62dL5QXs3MnxL9Q");
+pub const MARKETS_PROGRAM: Pubkey = pubkey!("GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7");
 pub const MAX_LEGS: usize = 5;
 pub const MAX_OPEN: usize = 12;
 /// First 8 bytes of sha256("account:Market") from bagwork_markets.

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { picksFromBody, previewCombo } from "@/lib/db";
+import { createQuoteRequest, fillKeelQuote, listMakerQuotes, picksFromBody, waitForMakerQuotes } from "@/lib/db";
 import { limit, limitVisitor } from "@/lib/rate";
 import { readSession } from "@/lib/session";
 
@@ -33,11 +33,33 @@ export async function POST(request: Request) {
     const session = await readSession();
     if (session) limit(`quote:${session.accountId}`, 30);
     const body = await readBody(request);
-    const quoted = await previewCombo(picksFromBody(body), Number(body.stakeUsd));
-    return NextResponse.json(quoted);
+    if (!session) return NextResponse.json({ error: "Sign in to request a quote." }, { status: 401 });
+    const opened = await createQuoteRequest(session.accountId, picksFromBody(body), Number(body.stakeUsd));
+    let quotes = await waitForMakerQuotes(opened.request.id, 1_000);
+    if (quotes.length === 0) quotes = await fillKeelQuote(opened.request.id);
+    return NextResponse.json({
+      quotes,
+      feeMicro: opened.feeMicro,
+      userCostMicro: opened.userCostMicro,
+      requestId: opened.request.id,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Bad quote";
     const status = message.startsWith("Too many") ? 429 : message.includes("too large") ? 413 : 400;
     return NextResponse.json({ error: message }, { status });
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    const session = await readSession();
+    if (!session) return NextResponse.json({ error: "Sign in to request a quote." }, { status: 401 });
+    const id = new URL(request.url).searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Missing quote id." }, { status: 400 });
+    const quotes = await listMakerQuotes(id);
+    return NextResponse.json({ quotes, requestId: id });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Bad quote";
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }

@@ -2,13 +2,13 @@
 //!
 //! One vault per trader. Gross is the token balance credited to the trader.
 //! Locked is collateral sitting on an open parlay. Free is gross minus locked.
-//! A parlay locks the taker's stake and the maker's collateral in one instruction.
-//! Settlement is one of three paths: every leg wins, any leg loses, or a void.
+//! A parlay takes the taker fee in tokens, then locks stake and maker collateral.
+//! Cash-out and settlement move the same amounts in gross and in the token accounts.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, MintTo, Token, TokenAccount, Transfer};
 
-declare_id!("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU");
+declare_id!("GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv");
 
 pub const PROFIT_FEE_BPS: u64 = 100;
 pub const FAUCET_CAP: u64 = 1_000_000_000;
@@ -75,38 +75,121 @@ pub mod bagwork_vault {
         Ok(())
     }
 
-    /// Lock taker stake and maker collateral together. Neither side can be half-funded.
-    pub fn lock_parlay(ctx: Context<LockParlay>, stake: u64, collateral: u64) -> Result<()> {
+    /// Take the taker fee, then lock stake and maker collateral together.
+    pub fn lock_parlay(ctx: Context<LockParlay>, stake: u64, collateral: u64, fee: u64) -> Result<()> {
         require!(stake > 0 && collateral > 0, VaultError::Amount);
         require!(ctx.accounts.taker.owner == ctx.accounts.taker_owner.key(), VaultError::Owner);
-        require!(free(&ctx.accounts.taker) >= stake, VaultError::Locked);
+        let needed = stake.checked_add(fee).ok_or(VaultError::Overflow)?;
+        require!(free(&ctx.accounts.taker) >= needed, VaultError::Locked);
         require!(free(&ctx.accounts.maker) >= collateral, VaultError::Locked);
+        let owner = ctx.accounts.taker.owner;
+        let bump = ctx.accounts.taker.bump;
+        let taker_info = ctx.accounts.taker.to_account_info();
+        let taker_tokens = ctx.accounts.taker_tokens.to_account_info();
+        let fee_tokens = ctx.accounts.fee_tokens.to_account_info();
+        let token_program = ctx.accounts.token_program.to_account_info();
+        move_gross(&mut ctx.accounts.taker, &mut ctx.accounts.fee, fee)?;
+        pay_vault(owner, bump, taker_info, taker_tokens, fee_tokens, token_program, fee)?;
         ctx.accounts.taker.locked = ctx.accounts.taker.locked.checked_add(stake).ok_or(VaultError::Overflow)?;
         ctx.accounts.maker.locked = ctx.accounts.maker.locked.checked_add(collateral).ok_or(VaultError::Overflow)?;
+        Ok(())
+    }
+
+    /// Taker sells the locked parlay back to the maker at `bid`.
+    pub fn cash_out(ctx: Context<CashOut>, stake: u64, payout: u64, bid: u64) -> Result<()> {
+        require!(stake > 0 && payout > stake, VaultError::Amount);
+        require!(bid > 0 && bid <= payout, VaultError::Amount);
+        require!(ctx.accounts.taker.owner == ctx.accounts.taker_owner.key(), VaultError::Owner);
+        let collateral = payout.checked_sub(stake).ok_or(VaultError::Overflow)?;
+        require!(ctx.accounts.taker.locked >= stake, VaultError::Locked);
+        require!(ctx.accounts.maker.locked >= collateral, VaultError::Locked);
+        ctx.accounts.taker.locked = ctx.accounts.taker.locked.checked_sub(stake).ok_or(VaultError::Locked)?;
+        ctx.accounts.maker.locked = ctx.accounts.maker.locked.checked_sub(collateral).ok_or(VaultError::Locked)?;
+        if bid > stake {
+            let profit = bid.checked_sub(stake).ok_or(VaultError::Overflow)?;
+            let maker_info = ctx.accounts.maker.to_account_info();
+            let maker_tokens = ctx.accounts.maker_tokens.to_account_info();
+            let taker_tokens = ctx.accounts.taker_tokens.to_account_info();
+            let fee_tokens = ctx.accounts.fee_tokens.to_account_info();
+            let token_program = ctx.accounts.token_program.to_account_info();
+            pay_pair(
+                &mut ctx.accounts.maker,
+                &mut ctx.accounts.taker,
+                &mut ctx.accounts.fee,
+                maker_info,
+                maker_tokens,
+                taker_tokens,
+                fee_tokens,
+                token_program,
+                profit,
+            )?;
+        } else if bid < stake {
+            let loss = stake.checked_sub(bid).ok_or(VaultError::Overflow)?;
+            let taker_info = ctx.accounts.taker.to_account_info();
+            let taker_tokens = ctx.accounts.taker_tokens.to_account_info();
+            let maker_tokens = ctx.accounts.maker_tokens.to_account_info();
+            let fee_tokens = ctx.accounts.fee_tokens.to_account_info();
+            let token_program = ctx.accounts.token_program.to_account_info();
+            pay_pair(
+                &mut ctx.accounts.taker,
+                &mut ctx.accounts.maker,
+                &mut ctx.accounts.fee,
+                taker_info,
+                taker_tokens,
+                maker_tokens,
+                fee_tokens,
+                token_program,
+                loss,
+            )?;
+        }
         Ok(())
     }
 
     /// `outcome` 0 the taker wins, 1 the taker loses, 2 the leg is void and both sides are released.
     pub fn settle(ctx: Context<Settle>, outcome: u8, stake: u64, payout: u64) -> Result<()> {
         require!(payout > stake, VaultError::Amount);
-        let collateral = payout - stake;
+        let collateral = payout.checked_sub(stake).ok_or(VaultError::Overflow)?;
         require!(ctx.accounts.taker.locked >= stake, VaultError::Locked);
         require!(ctx.accounts.maker.locked >= collateral, VaultError::Locked);
-        ctx.accounts.taker.locked -= stake;
-        ctx.accounts.maker.locked -= collateral;
+        ctx.accounts.taker.locked = ctx.accounts.taker.locked.checked_sub(stake).ok_or(VaultError::Locked)?;
+        ctx.accounts.maker.locked = ctx.accounts.maker.locked.checked_sub(collateral).ok_or(VaultError::Locked)?;
         match outcome {
             0 => {
-                let profit = payout - stake;
-                let fee = profit * PROFIT_FEE_BPS / 10_000;
-                // The taker already holds `stake`. The maker pays the profit, minus the fee frozen at open.
-                move_gross(&mut ctx.accounts.maker, &mut ctx.accounts.taker, profit - fee)?;
-                move_gross(&mut ctx.accounts.maker, &mut ctx.accounts.fee, fee)?;
+                let profit = payout.checked_sub(stake).ok_or(VaultError::Overflow)?;
+                let maker_info = ctx.accounts.maker.to_account_info();
+                let maker_tokens = ctx.accounts.maker_tokens.to_account_info();
+                let taker_tokens = ctx.accounts.taker_tokens.to_account_info();
+                let fee_tokens = ctx.accounts.fee_tokens.to_account_info();
+                let token_program = ctx.accounts.token_program.to_account_info();
+                pay_pair(
+                    &mut ctx.accounts.maker,
+                    &mut ctx.accounts.taker,
+                    &mut ctx.accounts.fee,
+                    maker_info,
+                    maker_tokens,
+                    taker_tokens,
+                    fee_tokens,
+                    token_program,
+                    profit,
+                )?;
             }
             1 => {
-                let profit = stake;
-                let fee = profit * PROFIT_FEE_BPS / 10_000;
-                move_gross(&mut ctx.accounts.taker, &mut ctx.accounts.maker, stake - fee)?;
-                move_gross(&mut ctx.accounts.taker, &mut ctx.accounts.fee, fee)?;
+                let taker_info = ctx.accounts.taker.to_account_info();
+                let taker_tokens = ctx.accounts.taker_tokens.to_account_info();
+                let maker_tokens = ctx.accounts.maker_tokens.to_account_info();
+                let fee_tokens = ctx.accounts.fee_tokens.to_account_info();
+                let token_program = ctx.accounts.token_program.to_account_info();
+                pay_pair(
+                    &mut ctx.accounts.taker,
+                    &mut ctx.accounts.maker,
+                    &mut ctx.accounts.fee,
+                    taker_info,
+                    taker_tokens,
+                    maker_tokens,
+                    fee_tokens,
+                    token_program,
+                    stake,
+                )?;
             }
             2 => {}
             _ => return err!(VaultError::Outcome),
@@ -126,6 +209,66 @@ fn move_gross(from: &mut Vault, to: &mut Vault, amount: u64) -> Result<()> {
     from.gross = from.gross.checked_sub(amount).ok_or(VaultError::Locked)?;
     to.gross = to.gross.checked_add(amount).ok_or(VaultError::Overflow)?;
     Ok(())
+}
+
+fn pay_vault<'info>(
+    owner: Pubkey,
+    bump: u8,
+    vault: AccountInfo<'info>,
+    from_tokens: AccountInfo<'info>,
+    to_tokens: AccountInfo<'info>,
+    token_program: AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let bump_seed = [bump];
+    let seeds: [&[u8]; 3] = [b"vault", owner.as_ref(), bump_seed.as_ref()];
+    token::transfer(
+        CpiContext::new(
+            token_program,
+            Transfer {
+                from: from_tokens,
+                to: to_tokens,
+                authority: vault,
+            },
+        )
+        .with_signer(&[&seeds]),
+        amount,
+    )
+}
+
+fn pay_pair<'info>(
+    from: &mut Vault,
+    to: &mut Vault,
+    fee_vault: &mut Vault,
+    from_account: AccountInfo<'info>,
+    from_tokens: AccountInfo<'info>,
+    to_tokens: AccountInfo<'info>,
+    fee_tokens: AccountInfo<'info>,
+    token_program: AccountInfo<'info>,
+    profit: u64,
+) -> Result<()> {
+    let fee = profit
+        .checked_mul(PROFIT_FEE_BPS)
+        .ok_or(VaultError::Overflow)?
+        / 10_000;
+    let paid = profit.checked_sub(fee).ok_or(VaultError::Overflow)?;
+    let owner = from.owner;
+    let bump = from.bump;
+    move_gross(from, to, paid)?;
+    move_gross(from, fee_vault, fee)?;
+    pay_vault(
+        owner,
+        bump,
+        from_account.clone(),
+        from_tokens.clone(),
+        to_tokens,
+        token_program.clone(),
+        paid,
+    )?;
+    pay_vault(owner, bump, from_account, from_tokens, fee_tokens, token_program, fee)
 }
 
 #[account]
@@ -248,8 +391,33 @@ pub struct LockParlay<'info> {
     pub taker_owner: Signer<'info>,
     #[account(mut, seeds = [b"vault", taker_owner.key().as_ref()], bump = taker.bump)]
     pub taker: Account<'info, Vault>,
-    #[account(mut)]
+    #[account(mut, constraint = maker.usdc_mint == taker.usdc_mint)]
     pub maker: Account<'info, Vault>,
+    #[account(mut, constraint = fee.usdc_mint == taker.usdc_mint)]
+    pub fee: Account<'info, Vault>,
+    #[account(mut, address = taker.token_account)]
+    pub taker_tokens: Account<'info, TokenAccount>,
+    #[account(mut, address = fee.token_account)]
+    pub fee_tokens: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct CashOut<'info> {
+    pub taker_owner: Signer<'info>,
+    #[account(mut, seeds = [b"vault", taker_owner.key().as_ref()], bump = taker.bump)]
+    pub taker: Account<'info, Vault>,
+    #[account(mut, constraint = maker.usdc_mint == taker.usdc_mint)]
+    pub maker: Account<'info, Vault>,
+    #[account(mut, constraint = fee.usdc_mint == taker.usdc_mint)]
+    pub fee: Account<'info, Vault>,
+    #[account(mut, address = taker.token_account)]
+    pub taker_tokens: Account<'info, TokenAccount>,
+    #[account(mut, address = maker.token_account)]
+    pub maker_tokens: Account<'info, TokenAccount>,
+    #[account(mut, address = fee.token_account)]
+    pub fee_tokens: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
 }
 
 #[derive(Accounts)]
@@ -261,6 +429,13 @@ pub struct Settle<'info> {
     pub maker: Account<'info, Vault>,
     #[account(mut)]
     pub fee: Account<'info, Vault>,
+    #[account(mut, address = taker.token_account)]
+    pub taker_tokens: Account<'info, TokenAccount>,
+    #[account(mut, address = maker.token_account)]
+    pub maker_tokens: Account<'info, TokenAccount>,
+    #[account(mut, address = fee.token_account)]
+    pub fee_tokens: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
 }
 
 #[error_code]

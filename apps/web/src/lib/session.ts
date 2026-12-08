@@ -16,9 +16,18 @@ export async function readSession(): Promise<SessionView | null> {
   return sessionByHash(hash(token));
 }
 
-export async function openSession(displayName: string): Promise<SessionView> {
+export type SessionIdentityInput = {
+  provider: "wallet" | "google" | "email";
+  subject: string;
+  email?: string | null;
+};
+
+export async function openSession(
+  displayName: string,
+  options: { address?: string; identities?: SessionIdentityInput[] } = {},
+): Promise<SessionView> {
   const token = randomBytes(32).toString("base64url");
-  const session = await createAccount(displayName, hash(token));
+  const session = await createAccount(displayName, hash(token), options);
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,

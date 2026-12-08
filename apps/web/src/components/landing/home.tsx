@@ -1,82 +1,10 @@
 import Link from "next/link";
 import { CollateralDemo } from "./demo";
+import { HeroArt, TileField } from "./hero-slides";
+import { featuredCards } from "@/lib/featured";
 
-function Slab({
-  className,
-  style,
-  children,
-}: {
-  className: string;
-  style?: React.CSSProperties;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`absolute rounded-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.45)] ${className}`} style={style}>
-      {children}
-    </div>
-  );
-}
-
-export function HeroArt() {
-  const cards = [
-    { bg: "linear-gradient(180deg,#ff8a3d,#ff5a1f)", label: "To win", value: "$94.20", tag: "9.42×" },
-    { bg: "linear-gradient(180deg,#6d7bff,#3b4bff)", label: "Yes, this year", value: "33%", tag: "Best quote" },
-    { bg: "#1b1b20", label: "Yes", value: "48%", tag: "AI" },
-    { bg: "#16161a", label: "Lakers win", value: "62%", tag: "BTC" },
-  ];
-  return (
-    <div className="iso-stage relative max-sm:overflow-hidden h-[540px] w-full">
-      <div className="iso-plane absolute inset-x-8 top-10 bottom-0">
-        {cards.map((card, index) => (
-          <Slab
-            key={card.label}
-            className="left-6 right-6 h-[132px] px-5 py-4 text-white"
-            style={{ bottom: 36 + index * 36, transform: `translateZ(${index * 24}px)`, background: card.bg }}
-          >
-            <div className="flex items-start justify-between text-sm opacity-90">
-              <span>{card.label}</span>
-              <span className="rounded-full bg-black/20 px-2 py-0.5 text-xs">{card.tag}</span>
-            </div>
-            <div className="mt-3 text-3xl font-semibold tracking-tight">{card.value}</div>
-          </Slab>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const tiles = [
-  ["Fed", "64%"],
-  ["Soccer", "46%"],
-  ["AI", "33%"],
-  ["S&P", "55%"],
-  ["Oil", "26%"],
-  ["SOL", "62%"],
-  ["ETH", "34%"],
-  ["BTC", "48%"],
-];
-
-export function TileField() {
-  return (
-    <div className="iso-stage relative max-sm:overflow-hidden h-[460px]">
-      <div className="iso-plane absolute inset-0" style={{ transform: "rotateX(58deg) rotateZ(-42deg) scale(0.92)" }}>
-        <div className="grid grid-cols-4 gap-3">
-          {tiles.map(([label, value], index) => (
-            <div
-              key={label}
-              className={`flex h-24 w-24 flex-col justify-between rounded-2xl border border-white/10 p-3 text-sm ${index === 2 || index === 5 || index === 7 ? "bg-[#ff5a1f] text-white" : "bg-[#16161a]"}`}
-            >
-              <span className="text-xs opacity-80">{label}</span>
-              <span className="text-lg font-semibold">{value}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function Landing() {
+export async function Landing() {
+  const cards = await featuredCards();
   return (
     <div>
       <section className="mx-auto grid max-w-[1200px] items-center gap-8 px-6 pb-20 pt-16 lg:grid-cols-2">
@@ -92,13 +20,13 @@ export function Landing() {
             Live odds from Polymarket and Kalshi. Trade a single outcome, or combine markets into one combo. Devnet test USDC.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
-            <Link href="/markets" className="rounded-full bg-[#ff5a1f] px-5 py-3 font-medium text-white shadow-[0_0_36px_rgba(255,90,31,0.35)]">
+            <Link href="/markets" className="rounded-full bg-[#7c6bff] px-5 py-3 font-medium text-white shadow-[0_0_36px_rgba(124,107,255,0.35)]">
               Start trading
             </Link>
             <span className="text-sm text-[#9a9aa6]">Settled on Solana</span>
           </div>
         </div>
-        <HeroArt />
+        <HeroArt cards={cards.slice(0, 4)} />
       </section>
 
       <section className="mx-auto grid max-w-[1200px] items-center gap-10 px-6 py-20 lg:grid-cols-2">
@@ -108,7 +36,7 @@ export function Landing() {
           </h2>
           <p className="mt-6 max-w-md text-lg text-[#b7b7c2]">Sports, crypto, and the economy in one platform.</p>
         </div>
-        <TileField />
+        <TileField cards={cards} />
       </section>
 
       <section className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 py-16 lg:grid-cols-[0.8fr_1.2fr]">
@@ -134,7 +62,7 @@ export function Landing() {
             ))}
           </div>
           <p className="absolute right-8 top-28 text-xs text-[#8d8d98]">Up to five legs</p>
-          <HeroArt />
+          <HeroArt cards={cards.slice(0, 4)} />
         </div>
       </section>
 

@@ -11,8 +11,8 @@ export async function POST(request: Request) {
   try {
     limit(`deposit:${session.accountId}`, 20);
     const body = await request.json();
-    const cashMicro = await deposit(session.accountId, Number(body.amountUsd));
-    return NextResponse.json({ cashMicro });
+    const result = await deposit(session.accountId, Number(body.amountUsd ?? 0), { topUp: Boolean(body.topUp) });
+    return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Deposit failed.";
     return NextResponse.json({ error: message }, { status: 400 });

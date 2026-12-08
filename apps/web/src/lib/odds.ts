@@ -40,17 +40,27 @@ export function chanceSentence(name: string, stamps: Stamp[]) {
   return `${name}: unchanged at ${to}%`;
 }
 
-export function frameChart(stamps: Stamp[], width: number, height: number, padX: number, padY: number, right: number) {
+export function frameChart(
+  stamps: Stamp[],
+  width: number,
+  height: number,
+  padX: number,
+  padY: number,
+  right: number,
+  range?: { min: number; max: number },
+) {
   const prices = stamps.map((point) => point.priceTenths);
-  let min = Math.min(...prices);
-  let max = Math.max(...prices);
-  if (max - min < 20) {
-    const mid = (min + max) / 2;
-    min = mid - 10;
-    max = mid + 10;
+  let min = range?.min ?? Math.min(...prices);
+  let max = range?.max ?? Math.max(...prices);
+  if (!range) {
+    if (max - min < 20) {
+      const mid = (min + max) / 2;
+      min = mid - 10;
+      max = mid + 10;
+    }
+    min = Math.max(0, min - 8);
+    max = Math.min(1000, max + 8);
   }
-  min = Math.max(0, min - 8);
-  max = Math.min(1000, max + 8);
   if (max <= min) max = min + 1;
   const t0 = stamps[0].ts;
   const t1 = Math.max(stamps[stamps.length - 1].ts, t0 + 1);
@@ -60,7 +70,8 @@ export function frameChart(stamps: Stamp[], width: number, height: number, padX:
     x: padX + ((point.ts - t0) / (t1 - t0)) * innerW,
     y: padY + (1 - (point.priceTenths - min) / (max - min)) * innerH,
   }));
-  const ticks = [max, (max + min) / 2, min].map((price) => ({
+  const steps = range ? [max, (max * 2) / 3, max / 3, min] : [max, (max + min) / 2, min];
+  const ticks = steps.map((price) => ({
     y: padY + (1 - (price - min) / (max - min)) * innerH,
     label: `${Math.round(price / 10)}%`,
   }));

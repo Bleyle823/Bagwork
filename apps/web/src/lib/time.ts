@@ -20,6 +20,16 @@ export function formatWhen(iso: string | null, status: string, live?: { period: 
   return `${date}, ${time}`;
 }
 
+export function formatAgo(iso: string, now = Date.now()): string {
+  const diff = Math.max(0, now - Date.parse(iso));
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
 export function formatCountdown(iso: string, now = Date.now()): string {
   const diff = Math.max(0, new Date(iso).getTime() - now);
   const days = Math.floor(diff / 86_400_000);

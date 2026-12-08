@@ -1,15 +1,34 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import { safeLogo } from "@/lib/logos";
 import { formatWhen, formatCountdown } from "@/lib/time";
 import type { LiveView } from "@/lib/types";
 
+export function ShareButton() {
+  return (
+    <button
+      type="button"
+      aria-label="Share"
+      className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2 text-sm text-[#9a9aa6] hover:bg-white/5"
+      onClick={() => navigator.clipboard.writeText(window.location.href).catch(() => undefined)}
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+        <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v14" />
+      </svg>
+      Share
+    </button>
+  );
+}
+
 export function Crest({ badge, color, image }: { badge: string; color: string; image?: string | null }) {
   const logo = safeLogo(image);
-  if (logo) {
-    return <Image src={logo} alt="" width={24} height={24} unoptimized className="h-6 w-6 rounded-full object-cover" />;
+  const [broken, setBroken] = useState(false);
+  if (logo && !broken) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={logo} alt="" width={24} height={24} className="h-6 w-6 rounded-full object-cover" onError={() => setBroken(true)} />
+    );
   }
   return (
     <span
@@ -33,26 +52,21 @@ export function When({
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
-    const start = window.setTimeout(tick, 0);
+    tick();
     const id = window.setInterval(tick, 1000);
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(id);
-    };
+    return () => window.clearInterval(id);
   }, []);
-  return <span>{formatWhen(iso, status, live, now ?? Date.parse("2026-12-01T06:10:00Z"))}</span>;
+  // First paint must match the server. Date.now() here differs by the SSR duration and retriggers hydration.
+  return <span suppressHydrationWarning>{now == null ? "\u00a0" : formatWhen(iso, status, live, now)}</span>;
 }
 
 export function Countdown({ iso }: { iso: string }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
-    const start = window.setTimeout(tick, 0);
+    tick();
     const id = window.setInterval(tick, 60_000);
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(id);
-    };
+    return () => window.clearInterval(id);
   }, []);
-  return <span>{formatCountdown(iso, now ?? Date.parse("2026-12-01T06:10:00Z"))}</span>;
+  return <span suppressHydrationWarning>{now == null ? "\u00a0" : formatCountdown(iso, now)}</span>;
 }

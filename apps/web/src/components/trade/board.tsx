@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ChanceChart } from "./chart";
+import { LiveChanceChart } from "./market-live";
 import { Crest, Countdown, When } from "./bits";
 import { formatAsk, formatPct, formatUsd, formatVol } from "@/lib/money";
 import { PRIZE_ENDS_AT, PRIZE_POOL_MICRO } from "@/lib/catalog";
@@ -43,10 +43,7 @@ export function MarketCard({ question }: { question: QuestionView }) {
                   <Crest badge={outcome.badge} color={outcome.color} image={outcome.imageUrl} />
                   <span className="truncate">{outcome.name}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-2 font-medium">
-                  {formatPct(outcome.priceTenths)}
-                  <span className="text-xs font-normal text-white/80">{formatAsk(outcome.priceTenths)}</span>
-                </span>
+                <span className="flex shrink-0 items-center gap-2 font-medium">{formatPct(outcome.priceTenths)}</span>
               </span>
             </Link>
           ) : (
@@ -61,8 +58,13 @@ export function MarketCard({ question }: { question: QuestionView }) {
         )}
       </div>
       <div className="mt-3 flex items-center justify-between text-xs text-[#8d8d98]">
-        <span>{formatVol(question.volumeMicro)} Vol.</span>
-        <When iso={question.closesAt} status={question.status} live={question.live} />
+        <span>
+          {question.source === "kalshi" ? "Kalshi" : "Polymarket"} · {formatVol(question.volumeMicro)} Vol.
+        </span>
+        <span className={`inline-flex items-center gap-1.5 ${question.status === "live" || question.live ? "text-[#ff6b6b]" : ""}`}>
+          {question.status === "live" || question.live ? <span className="h-1.5 w-1.5 rounded-full bg-[#ff4d4d]" /> : null}
+          <When iso={question.closesAt} status={question.status} live={question.live} />
+        </span>
       </div>
     </article>
   );
@@ -96,8 +98,13 @@ export function CryptoCard({ question }: { question: QuestionView }) {
         ) : null}
       </div>
       <div className="mt-3 flex justify-between text-xs text-[#8d8d98]">
-        <span>{formatVol(question.volumeMicro)} Vol.</span>
-        <When iso={question.closesAt} status={question.status} live={question.live} />
+        <span>
+          {question.source === "kalshi" ? "Kalshi" : "Polymarket"} · {formatVol(question.volumeMicro)} Vol.
+        </span>
+        <span className={`inline-flex items-center gap-1.5 ${question.status === "live" || question.live ? "text-[#ff6b6b]" : ""}`}>
+          {question.status === "live" || question.live ? <span className="h-1.5 w-1.5 rounded-full bg-[#ff4d4d]" /> : null}
+          <When iso={question.closesAt} status={question.status} live={question.live} />
+        </span>
       </div>
     </article>
   );
@@ -146,8 +153,28 @@ export function Filters({ base, query }: { base: string; query: Record<string, s
     return text ? `${base}?${text}` : base;
   };
   const pill = "inline-flex items-center gap-1 rounded-full bg-[#222228] px-3 py-1.5";
+  const venues = [
+    { id: undefined, label: "All" },
+    { id: "kalshi", label: "Kalshi" },
+    { id: "polymarket", label: "Polymarket" },
+  ] as const;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex rounded-full bg-[#222228] p-0.5" role="group" aria-label="Venue">
+        {venues.map((item) => {
+          const on = (query.venue ?? "") === (item.id ?? "");
+          return (
+            <Link
+              key={item.label}
+              href={href({ venue: item.id })}
+              aria-pressed={on}
+              className={`rounded-full px-3 py-1 text-sm ${on ? "bg-white text-black" : "text-[#c8c8d0]"}`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
       <Link href={href({ rewards: query.rewards === "1" ? undefined : "1" })} className={query.rewards === "1" ? "rounded-full bg-white px-3 py-1.5 text-black" : pill}>
         Markets with rewards
       </Link>
@@ -168,6 +195,54 @@ function Caret() {
   return <span aria-hidden className="text-[10px] text-[#8d8d98]">▾</span>;
 }
 
+function candleDelta(outcomeId: string, candles: CandlePoint[]) {
+  const hist = candles.filter((point) => point.outcomeId === outcomeId).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  if (hist.length < 2) return 0;
+  return hist[hist.length - 1].priceTenths - hist[0].priceTenths;
+}
+
+function todayMovers(open: QuestionView[], featuredId: string | undefined, candles: CandlePoint[]) {
+  const rest = open.filter((question) => question.id !== featuredId);
+  const scored = rest.flatMap((question) => {
+    const outcome = question.outcomes.find((item) => !/^(draw|field|other|yes|no)$/i.test(item.name)) ?? question.outcomes[0];
+    if (!outcome) return [];
+    return [{ question, outcome, delta: candleDelta(outcome.id, candles) }];
+  });
+  const rise = [...scored].sort((a, b) => b.delta - a.delta)[0];
+  const drop = [...scored].sort((a, b) => a.delta - b.delta)[0];
+  const traded = [...rest].sort((a, b) => b.volumeMicro - a.volumeMicro)[0];
+  const rows: { label: string; slug: string; name: string; value: string; tone: "up" | "down" | "flat" }[] = [];
+  if (rise && rise.delta > 5) {
+    rows.push({
+      label: "Biggest rise",
+      slug: rise.question.slug,
+      name: `${rise.outcome.name} to win`,
+      value: `${formatPct(rise.outcome.priceTenths)}  +${Math.round(rise.delta / 10)}`,
+      tone: "up",
+    });
+  }
+  if (drop && drop.delta < -5 && drop.question.id !== rise?.question.id) {
+    rows.push({
+      label: "Biggest drop",
+      slug: drop.question.slug,
+      name: `${drop.outcome.name} to win`,
+      value: `${formatPct(drop.outcome.priceTenths)}  ${Math.round(drop.delta / 10)}`,
+      tone: "down",
+    });
+  }
+  if (traded) {
+    const top = traded.outcomes.find((item) => !/^(draw|field)$/i.test(item.name)) ?? traded.outcomes[0];
+    rows.push({
+      label: "Most traded",
+      slug: traded.slug,
+      name: top?.name === "Yes" ? traded.title : top?.name ?? traded.title,
+      value: formatVol(traded.volumeMicro),
+      tone: "flat",
+    });
+  }
+  return rows.slice(0, 3);
+}
+
 export function HomeBoard({
   questions,
   candles,
@@ -177,6 +252,7 @@ export function HomeBoard({
   query,
   heading = "All Markets",
   empty,
+  now,
 }: {
   questions: QuestionView[];
   candles: CandlePoint[];
@@ -186,28 +262,39 @@ export function HomeBoard({
   query: Record<string, string | undefined>;
   heading?: string;
   empty?: string;
+  now: number;
 }) {
   const openAuth = useAuth();
-  const featured = questions.find((question) => question.featured);
+  const open = questions.filter((question) => question.closesAt && Date.parse(question.closesAt) > now);
+  const featured = open.find((question) => question.featured) ?? open.find((question) => question.kind === "futures" || question.kind === "match");
   const slides = featured
-    ? [featured, ...questions.filter((question) => question.id !== featured.id && question.category === featured.category && (question.kind === "match" || question.kind === "futures"))].slice(0, 5)
+    ? [
+        featured,
+        ...open.filter(
+          (question) =>
+            question.id !== featured.id &&
+            question.title !== featured.title &&
+            question.category === featured.category &&
+            (question.kind === "match" || question.kind === "futures"),
+        ),
+      ].slice(0, 5)
     : [];
   const [index, setIndex] = useState(0);
   const slide = slides[Math.min(index, Math.max(0, slides.length - 1))];
   const series = slide
     ? slide.outcomes
-        .filter((outcome) => outcome.name !== "Field")
+        .filter((outcome) => !/^(other|field|draw|team [a-z0-9]+)$/i.test(outcome.name) && !/\b(other|another) team\b/i.test(outcome.name))
         .slice(0, 4)
         .map((outcome) => {
           const history =
             slide.id === featured?.id
               ? candles.filter((point) => point.outcomeId === outcome.id).map((point) => ({ ts: point.ts, priceTenths: point.priceTenths }))
               : [];
-          return { name: outcome.name, color: outcome.color, live: outcome.priceTenths, points: history.length ? history : [outcome.priceTenths] };
+          return { id: outcome.id, name: outcome.name, color: outcome.color, live: outcome.priceTenths, points: history.length ? history : [outcome.priceTenths] };
         })
     : [];
-  const grid = questions.filter((question) => question.kind !== "threshold" || question.frequency === "15m");
-  const movers = [...questions].filter((question) => question.id !== slide?.id).sort((a, b) => b.volumeMicro - a.volumeMicro).slice(0, 3);
+  const grid = open.filter((question) => question.kind !== "threshold" || question.frequency === "15m");
+  const movers = todayMovers(open, slide?.id, candles);
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-5">
@@ -216,11 +303,11 @@ export function HomeBoard({
           <div>
             <div className="mb-3 flex items-center gap-3">
               <Crest badge={slide.subcategory.slice(0, 3).toUpperCase()} color="#2a2a30" image={slide.imageUrl} />
-              <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{slide.title}</h1>
+              <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{slide.title}</h1>
             </div>
             <div className="space-y-2">
               {slide.outcomes
-                .filter((outcome) => outcome.name !== "Field")
+                .filter((outcome) => !/^(other|field|draw|team [a-z0-9]+)$/i.test(outcome.name) && !/\b(other|another) team\b/i.test(outcome.name))
                 .slice(0, 4)
                 .map((outcome) => (
                   <Link key={outcome.id} href={`/markets/${slide.slug}?outcome=${outcome.id}`} className="flex items-center gap-2 rounded-xl bg-[#1c1c20] px-2.5 py-2 text-sm">
@@ -237,7 +324,7 @@ export function HomeBoard({
           </div>
           <div>
             <div className="min-h-[240px]">
-              <ChanceChart series={series} height={250} />
+              <LiveChanceChart slug={slide.slug} series={series} compact />
             </div>
             {slides.length > 1 ? (
               <div className="mt-2 flex items-center justify-center gap-3">
@@ -263,7 +350,7 @@ export function HomeBoard({
             ) : null}
           </div>
           <aside className="space-y-3">
-            <Link href={hot ? "/combo?preset=hot" : "/combo"} className="block rounded-2xl bg-[#272727] p-4">
+            <Link href={hot ? "/combo?preset=hot&category=sports" : "/combo?category=sports"} className="block rounded-2xl bg-[#272727] p-4">
               <div className="flex items-start justify-between">
                 <p className="text-2xl font-semibold text-[#c4b6ff]">{hot ? `${hot.multiplier.toFixed(2)}x` : "Combo"}</p>
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-[#2a2448] text-[#c4b6ff]">+</span>
@@ -271,7 +358,7 @@ export function HomeBoard({
               <p className="text-xs text-[#9a9aa6]">Sports</p>
               <ul className="mt-3 space-y-1.5 text-sm">
                 {(hot?.legs ?? []).map((leg) => (
-                  <li key={`${leg.title}-${leg.name}`}>{leg.name === "Yes" ? leg.title : leg.name}</li>
+                  <li key={`${leg.title}-${leg.name}`}>{leg.name === "Yes" ? leg.title : `${leg.name} to win`}</li>
                 ))}
                 {!hot ? <li className="text-[#8d8d98]">Build a multi-leg combo.</li> : null}
               </ul>
@@ -279,20 +366,19 @@ export function HomeBoard({
             <div className="rounded-2xl bg-[#272727] p-4">
               <p className="mb-2 text-xs text-[#9a9aa6]">Today</p>
               <ul className="space-y-2">
-                {movers.map((question, moverIndex) => {
-                  const top = question.outcomes.find((outcome) => outcome.name !== "Draw" && outcome.name !== "Field") ?? question.outcomes[0];
-                  return (
-                    <li key={question.id}>
-                      <Link href={`/markets/${question.slug}`} className="flex items-center justify-between gap-2 text-sm">
-                        <span className="min-w-0">
-                          <span className="block text-[11px] text-[#8d8d98]">{moverIndex === 0 ? "Most traded" : "Active"}</span>
-                          <span className="block truncate">{top?.name === "Yes" ? question.title : `${top?.name ?? question.title}`}</span>
-                        </span>
-                        <span className="shrink-0 text-[#d7d7de]">{moverIndex === 0 ? formatVol(question.volumeMicro) : formatPct(top?.priceTenths ?? 0)}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {movers.map((row) => (
+                  <li key={`${row.label}-${row.slug}`}>
+                    <Link href={`/markets/${row.slug}`} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0">
+                        <span className="block text-[11px] text-[#8d8d98]">{row.label}</span>
+                        <span className="block truncate">{row.name}</span>
+                      </span>
+                      <span className={`shrink-0 ${row.tone === "up" ? "text-[#3dd68c]" : row.tone === "down" ? "text-[#ff6b6b]" : "text-[#d7d7de]"}`}>
+                        {row.value}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
             <button type="button" onClick={openAuth} className="flex w-full items-center justify-between rounded-2xl bg-[#272727] px-4 py-3 text-sm">
@@ -345,7 +431,7 @@ function CardSlot({
 function LeaderCard({ leaders }: { leaders: { name: string; pnlMicro: number }[] }) {
   const podium = leaders.slice(0, 3);
   return (
-    <Link href="/social" className="flex flex-col justify-between rounded-2xl bg-[radial-gradient(circle_at_80%_80%,#3a2418_0%,#272727_55%)] p-4">
+    <Link href="/social" className="flex flex-col justify-between rounded-2xl bg-[radial-gradient(circle_at_80%_80%,#3a2a58_0%,#272727_55%)] p-4">
       <div>
         <p className="text-sm text-[#d7d7de]">Weekly Leaderboard</p>
         <p className="mt-2 text-3xl font-semibold">{formatUsd(PRIZE_POOL_MICRO, 0)}</p>

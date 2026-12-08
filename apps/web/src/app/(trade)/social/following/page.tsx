@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SocialNav } from "@/components/trade/social-nav";
 import { followedNames, recentFills } from "@/lib/db";
 import { formatAsk, formatUsd } from "@/lib/money";
+import { formatAgo } from "@/lib/time";
 import { readSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,8 @@ export default async function FollowingPage() {
         {fills.map((fill) => (
           <li key={fill.id} className="py-3 text-sm">
             <Link href={`/traders/${encodeURIComponent(fill.takerName)}`} className="font-medium">{fill.takerName}</Link>{" "}
-            <span className="text-[#9a9aa6]">{fill.side === "sell" ? "sold" : "bought"}</span>
+            <span className="text-[#9a9aa6]">{fill.side === "sell" ? "sold" : "bought"}</span>{" "}
+            <span className="text-[#6f6f78]">{formatAgo(fill.createdAt)}</span>
             <p className="text-[#d7d7de]">{fill.title}</p>
             <p className="text-xs text-[#8d8d98]">{formatUsd(fill.notionalMicro)} at {formatAsk(fill.priceTenths)}</p>
           </li>

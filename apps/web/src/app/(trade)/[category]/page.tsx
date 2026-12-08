@@ -36,6 +36,7 @@ export default async function CategoryPage({
       closing: query.closing,
       sort: query.sort,
       frequency: query.frequency,
+      venue: query.venue,
     });
   } catch {
     questions = [];
@@ -51,7 +52,7 @@ export default async function CategoryPage({
           <h1 className="text-3xl font-semibold">Crypto</h1>
           <Filters base="/crypto" query={query} />
         </div>
-        <LeagueStrip category="crypto" active={query.league} leagues={leagues} />
+        <LeagueStrip category="crypto" active={query.league} leagues={leagues} venue={query.venue} />
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {rest.map((question) => (
             <CryptoCard key={question.id} question={question} />
@@ -70,7 +71,7 @@ export default async function CategoryPage({
   const candles = featured ? await getCandles(featured.outcomes.map((outcome) => outcome.id)).catch(() => []) : [];
   return (
     <>
-    {leagues.length > 0 ? <LeagueStrip category={category} active={query.league} leagues={leagues} /> : null}
+    {leagues.length > 0 ? <LeagueStrip category={category} active={query.league} leagues={leagues} venue={query.venue} /> : null}
     <HomeBoard
       questions={featured ? questions : questions.map((question) => ({ ...question, featured: false }))}
       candles={candles}
@@ -80,22 +81,40 @@ export default async function CategoryPage({
       query={query}
       heading={titles[category]}
       empty={category === "esports" ? "That's every Esports market" : undefined}
+      now={Date.now()}
     />
     </>
   );
 }
 
-function LeagueStrip({ category, active, leagues }: { category: string; active?: string; leagues: string[] }) {
+function LeagueStrip({
+  category,
+  active,
+  leagues,
+  venue,
+}: {
+  category: string;
+  active?: string;
+  leagues: string[];
+  venue?: string;
+}) {
   if (leagues.length === 0) return null;
+  const href = (league?: string) => {
+    const params = new URLSearchParams();
+    if (league) params.set("league", league);
+    if (venue) params.set("venue", venue);
+    const text = params.toString();
+    return text ? `/${category}?${text}` : `/${category}`;
+  };
   return (
     <nav aria-label="Leagues" className="mx-auto flex max-w-[1240px] gap-2 overflow-x-auto px-4 pt-4 text-sm">
-      <Link href={`/${category}`} className={`shrink-0 rounded-full px-3 py-1 ${active ? "bg-white/5 text-[#c8c8d0]" : "bg-white text-black"}`}>
+      <Link href={href()} className={`shrink-0 rounded-full px-3 py-1 ${active ? "bg-white/5 text-[#c8c8d0]" : "bg-white text-black"}`}>
         All
       </Link>
       {leagues.map((league) => (
         <Link
           key={league}
-          href={`/${category}?league=${encodeURIComponent(league)}`}
+          href={href(league)}
           className={`shrink-0 rounded-full px-3 py-1 ${active === league ? "bg-white text-black" : "bg-white/5 text-[#c8c8d0]"}`}
         >
           {league}
