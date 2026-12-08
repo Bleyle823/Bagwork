@@ -1,0 +1,23 @@
+---
+title: "POST /api/v1/quote-requests/{id}/commit"
+description: "POST /api/v1/quote-requests/{id}/commit locks the quote you were shown. The first response asks you to sign. Post the signature to finish."
+sidebarTitle: "POST /commit"
+---
+
+`POST /api/v1/quote-requests/{id}/commit` commits one quote on a request you own. A missing session is 401. A changed, expired, or missing quote is 409 `COMMIT_FAILED`. An unknown request is 404.
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"expected_version\":1,\"displayed_quote_id\":\"<quote>\",\"displayed_quote_book_seq\":0,\"min_payout_odds_seen\":1}" \
+  https://bagwork-umber.vercel.app/api/v1/quote-requests/<id>/commit
+```
+
+| Field | Meaning |
+| --- | --- |
+| `expected_version` | Version you read. Defaults to 1 |
+| `displayed_quote_id` | Quote id you are committing |
+| `displayed_quote_book_seq` | Book sequence you saw. Defaults to 0 |
+| `min_payout_odds_seen` | Lowest payout odds you will accept |
+| `signature` | Set on the second call, after you sign |
+
+When the chain needs your wallet, the response is `status: "needs_signature"` plus `transaction`, `quote_request_id`, and `quote_id`. Sign `transaction`, then post the same body with `signature`. A finished commit returns `status: "committed"`, `selected_payout_odds`, and `confirmation_deadline` about five seconds out.

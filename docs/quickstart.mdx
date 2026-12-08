@@ -1,0 +1,45 @@
+---
+title: "Get started with Bagwork"
+description: "Install the app, sign in with Reown, take test USDC from the faucet, and sign a two-leg parlay lock on Solana devnet."
+sidebarTitle: "Quickstart"
+icon: "rocket"
+---
+
+You can trade on the hosted app or run Bagwork locally. Either way you sign in, fund the vault with test USDC, and sign `lock_parlay` yourself.
+
+## Hosted app
+
+<Steps>
+  <Step title="Open the app">
+    Go to [bagwork-umber.vercel.app](https://bagwork-umber.vercel.app/markets).
+  </Step>
+  <Step title="Sign in">
+    Use email, Google, or Phantom. See [Sign in](/sign-in).
+  </Step>
+  <Step title="Deposit">
+    Choose Deposit. The faucet mints test USDC into your vault on Solana devnet. You sign that transaction.
+  </Step>
+  <Step title="Lock a parlay">
+    Open Combos, add two legs from different events, request a quote, and sign `lock_parlay`.
+  </Step>
+</Steps>
+
+![Combo slip](/images/combo.png)
+
+## Local app
+
+From the repository root:
+
+```bash
+npm install
+cp .env.example apps/web/.env
+npm run dev
+```
+
+The app listens on port 3847. `next dev` reads `apps/web/.env`. Leave `DATABASE_URL` empty and the book is stored in `apps/web/.data`. Set `NEXT_PUBLIC_REOWN_PROJECT_ID` before sign-in works. Program ids are already in `.env.example`. Do not regenerate them.
+
+`GET /api/v1/health` reports whether the devnet programs and the Keel maker are reachable. A parlay lock needs Keel online so a maker can quote.
+
+## What you should see
+
+After the lock, Portfolio shows the position. The signature is on [Solana explorer](https://explorer.solana.com/?cluster=devnet) for devnet. Cash out is a second signature. See [Cash out](/guides/cash-out).

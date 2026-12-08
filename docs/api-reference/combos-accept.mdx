@@ -1,0 +1,22 @@
+---
+title: "POST /api/combos/accept"
+description: "POST /api/combos/accept takes a maker on a quote request. When devnet is ready the response can include a transaction for you to sign."
+sidebarTitle: "POST /combos/accept"
+---
+
+`POST /api/combos/accept` selects a maker for legs you already quoted. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"stakeUsd\":2,\"maker\":\"Keel\",\"requestId\":\"<requestId>\",\"legs\":[{\"outcomeId\":\"<outcome>\",\"side\":\"yes\"}]}" \
+  https://bagwork-umber.vercel.app/api/combos/accept
+```
+
+| Field | Meaning |
+| --- | --- |
+| `legs` or `outcomeIds` | Same shape as a quote |
+| `stakeUsd` | Stake in test USDC |
+| `maker` | Maker name you are taking |
+| `requestId` | Id from the quote response |
+
+When the chain needs a signature, the JSON includes `needsSignature: true` and `transaction`. Sign that transaction, then call [Confirm combo](/api-reference/combos-confirm). A rejected body is 400 with the error string.

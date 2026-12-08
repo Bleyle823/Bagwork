@@ -1,0 +1,13 @@
+---
+title: "GET /api/v1/featured"
+description: "GET /api/v1/featured returns the featured market cards and an updatedAt timestamp. No session is required."
+sidebarTitle: "GET /featured"
+---
+
+`GET /api/v1/featured` returns the cards the home board highlights. No session is required.
+
+```bash
+curl -s https://bagwork-umber.vercel.app/api/v1/featured
+```
+
+The JSON body is `{ "cards": [...], "updatedAt": "<iso timestamp>" }`. Each card is the featured-question shape the board renders. Use [Market live](/api-reference/market-live) for the chart on one slug.

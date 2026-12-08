@@ -1,0 +1,24 @@
+---
+title: "Combos"
+description: "Build a 2 to 5 leg parlay from markets that do not share an exclusion key, take the best maker payout, and sign the lock."
+sidebarTitle: "Combos"
+icon: "plus"
+---
+
+Combos start at `/combo`. Add two to five legs. The slip rejects a second leg that shares an exclusion key with one already on the slip. Stake bounds are on [Limits and fees](/limits-and-fees).
+
+![Combo slip](/images/combo.png)
+
+<Steps>
+  <Step title="Add legs">
+    Search markets you can combine. Each leg is an outcome and a side.
+  </Step>
+  <Step title="Request a quote">
+    `POST /api/combos/quote` opens a quote request and waits briefly for maker payouts. The response includes `requestId`.
+  </Step>
+  <Step title="Accept and sign">
+    Accept posts the maker you chose. If the chain is ready, the response includes a transaction. Sign it, then confirm with that signature.
+  </Step>
+</Steps>
+
+The same flow exists under `/api/v1/quote-requests` if you want the versioned paths. Both require the session cookie. See [Request a combo quote](/api-reference/combos-quote) and [Create a quote request](/api-reference/quote-requests).

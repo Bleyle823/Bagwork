@@ -1,8 +1,42 @@
 ---
-title: Parlays
-description: Quote, lock, and the three settlement paths.
+title: "Parlays"
+description: "A Bagwork parlay pays only if every leg wins. You request a quote, commit it, and sign lock_parlay. Settlement is win, lose, or void."
+sidebarTitle: "Parlays"
+icon: "layer-group"
 ---
 
-A parlay pays only if every leg wins. Legs that share an exclusion key are rejected. The taker fee is 1% of stake. The profit fee is 1% of the winner's profit. A void releases both sides.
+A parlay pays only if every leg wins. You pick 2 to 5 outcomes from different events, makers return a payout, and you sign one lock. The stake bounds and both fee rates are on [Limits and fees](/limits-and-fees).
 
-The status machine is in the repository at `docs/parlay-workflow.md`.
+```mermaid
+flowchart TD
+  request[Quote request] --> quotes[Maker quotes]
+  quotes --> commit[Commit]
+  commit --> lock[lock_parlay]
+  lock --> win[Every leg wins]
+  lock --> lose[Any leg loses]
+  lock --> void[A leg voids]
+```
+
+## Status
+
+1. You open a quote request. A Polymarket leg is the condition id plus a side. A Kalshi leg is the market ticker plus a side. Two legs whose exclusion keys overlap are rejected.
+2. Makers submit a payout. The best quote sits on top. A quote expires on its own timestamp.
+3. You commit the quote you were shown. The maker has a few seconds to confirm. If the maker misses, nothing moves and the request stays open.
+4. Confirmation locks your stake and the maker collateral in one transaction. Status becomes confirmed, then executed.
+5. Settlement is one of three paths:
+   - Every leg wins. You receive the payout minus the profit fee on the profit.
+   - Any leg loses. The stake moves to the maker minus the profit fee on the maker's profit.
+   - A leg is voided before a loss. Both sides are released, including the taker fee.
+
+The fee rate is stored on the position when it opens. Settlement does not change it.
+
+## On-chain steps
+
+| Step | Instruction |
+| --- | --- |
+| Open a vault | `open_vault` |
+| Fund with test USDC | `faucet` or `deposit` |
+| Commit | `lock_parlay` |
+| Resolve | `settle` with win, lose, or void |
+
+`bagwork_combo` refuses two legs from one market and locks the worst case across open parlays. The devnet resolver is an operator crank: the indexer reads the venue result and an authority instruction sets the winner. That is not a trustless bridge.

@@ -1,0 +1,14 @@
+---
+title: "GET /api/v1/quote-requests/{id}"
+description: "GET /api/v1/quote-requests/{id} returns one quote request you opened, including its quotes. Another account's id returns 404."
+sidebarTitle: "GET /quote-requests/{id}"
+---
+
+`GET /api/v1/quote-requests/{id}` returns a quote request owned by the signed-in account. A missing session is 401 `UNAUTHORIZED`. An id you do not own, or that does not exist, is 404 `NOT_FOUND`.
+
+```bash
+curl -s -b "bagwork_session=<session>" \
+  https://bagwork-umber.vercel.app/api/v1/quote-requests/<id>
+```
+
+The JSON body is `{ "data": { ... } }` with the request and the quotes stored for it. Use the id from [Create a quote request](/api-reference/quote-requests).

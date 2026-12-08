@@ -1,0 +1,16 @@
+---
+title: "GET /api/vault"
+description: "GET /api/vault returns gross, locked, and free test USDC for the signed-in vault, plus cluster, program, and indexed trade totals when they exist."
+sidebarTitle: "GET /vault"
+---
+
+`GET /api/vault` reads the signed-in vault. A missing session is 401 `UNAUTHORIZED`.
+
+```bash
+curl -s -b "bagwork_session=<session>" \
+  https://bagwork-umber.vercel.app/api/vault
+```
+
+`data.gross`, `data.locked`, and `data.free` are test USDC, not micro units. `data.cluster`, `data.program`, and `data.mode` describe the deployment. `data.house_free` is the house account's cash in USDC.
+
+When chain indexing has rows for the account, `data.indexed` includes `locks`, `booked`, `cash_outs`, `volume`, `fees`, `realized_pnl`, `trades`, and `last_slot`. Otherwise `indexed` is null. Header cash still comes from free balance, not from `indexed`.

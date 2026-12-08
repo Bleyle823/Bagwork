@@ -1,0 +1,24 @@
+---
+title: "GET /api/v1/markets/{slug}/live"
+description: "GET /api/v1/markets/{slug}/live returns chart series, books, tape, and mids for one question. The range query is 1h, 6h, 1d, 1w, or all."
+sidebarTitle: "GET /markets/{slug}/live"
+---
+
+`GET /api/v1/markets/{slug}/live` is what the market page polls. No session is required. An unknown slug returns 404 and `{ "error": "not found" }`.
+
+```bash
+curl -s "https://bagwork-umber.vercel.app/api/v1/markets/<slug>/live?range=1d"
+```
+
+`range` is `1h`, `6h`, `1d`, `1w`, or `all`. Any other value is treated as `1d`.
+
+| Field | Meaning |
+| --- | --- |
+| `series` | Up to four outcomes, each with `id`, `name`, `color`, `live`, and `points` |
+| `books` | Bids and asks keyed by outcome id |
+| `tape` | Up to 12 recent venue prints |
+| `mids` | Latest mid in price tenths, keyed by outcome id |
+| `volumeMicro` | Question volume in micro USDC |
+| `updatedAt` | ISO timestamp of this response |
+
+`points` are downsampled to at most 120 samples. Price tenths are thousandths of a dollar: 640 is 64 cents.

@@ -1,0 +1,26 @@
+---
+title: "POST /api/orders"
+description: "POST /api/orders places a buy or sell on one outcome. mode is market or limit. A limit order waits on the Bagwork book. You must be signed in."
+sidebarTitle: "POST /orders"
+---
+
+`POST /api/orders` places a single-outcome order for the signed-in account. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"outcomeId\":\"<outcome>\",\"side\":\"buy\",\"pole\":\"yes\",\"mode\":\"market\",\"amountUsd\":1}" \
+  https://bagwork-umber.vercel.app/api/orders
+```
+
+| Field | Meaning |
+| --- | --- |
+| `outcomeId` | Outcome to trade |
+| `side` | `buy` or `sell`. Anything else is treated as `buy` |
+| `pole` | `yes` or `no`. Anything else is treated as `yes` |
+| `mode` | `market` or `limit`. Anything else is treated as `market` |
+| `amountUsd` | Size in test USDC |
+| `priceCents` | Required for a limit. Omit on a market order |
+| `maker` | Optional maker name when the ticket already has a quote |
+| `requestId` | Optional quote request id |
+
+A market buy can return `needsSignature` and `transaction` when the fill must lock on devnet. Sign it the same way as a combo. A rejected order is 400. Cancel a resting limit with [Cancel order](/api-reference/cancel-order).

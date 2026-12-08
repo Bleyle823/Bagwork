@@ -1,0 +1,23 @@
+---
+title: "POST /api/v1/quote-requests"
+description: "POST /api/v1/quote-requests opens a quote request for 1 to 5 legs. The body takes legs or outcomeIds, and bet_amount or stakeUsd. Returns the request and quotes."
+sidebarTitle: "POST /quote-requests"
+---
+
+`POST /api/v1/quote-requests` opens a quote request for the signed-in account. Without a session the status is 401 and the body is `{ "error": { "code": "UNAUTHORIZED" } }`.
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"stakeUsd\":2,\"legs\":[{\"outcomeId\":\"<outcome>\",\"side\":\"yes\"},{\"outcomeId\":\"<outcome>\",\"side\":\"no\"}]}" \
+  https://bagwork-umber.vercel.app/api/v1/quote-requests
+```
+
+| Field | Meaning |
+| --- | --- |
+| `legs` | Up to 5 objects with `outcomeId` or `market_ticker`, and `side` of `yes` or `no` |
+| `outcomeIds` | Alternative list of ids. Each side defaults to `yes` |
+| `bet_amount` or `stakeUsd` | Stake in test USDC |
+
+A successful body is `{ "data": { "quote_request": { ... }, "quotes": [ ... ] } }`. A rejected body is 400 with `VALIDATION_ERROR` and the validator message. Stake bounds are on [Limits and fees](/limits-and-fees).
+
+Read it back with [Get a quote request](/api-reference/quote-request). Commit it with [Commit](/api-reference/commit).

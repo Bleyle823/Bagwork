@@ -1,0 +1,20 @@
+---
+title: "POST /api/deposit"
+description: "POST /api/deposit builds a devnet faucet transaction for the signed-in vault. Sign it, then confirm with the signature route."
+sidebarTitle: "POST /deposit"
+---
+
+`POST /api/deposit` funds the signed-in vault with test USDC. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"topUp\":true}" \
+  https://bagwork-umber.vercel.app/api/deposit
+```
+
+| Field | Meaning |
+| --- | --- |
+| `amountUsd` | Optional amount in test USDC. Defaults to 0 |
+| `topUp` | When true, the faucet tops the vault up |
+
+When you must sign, the JSON includes `needsSignature: true`, `transaction`, and `cluster`. Sign it, then call [Confirm deposit](/api-reference/deposit-confirm). If the vault is already topped up, the response can return `cashMicro` and `skipped: true` with no transaction.

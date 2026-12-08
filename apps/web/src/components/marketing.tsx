@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SiteFooter } from "./site-footer";
 import { Wordmark } from "./mark";
 
 const links = [
@@ -10,7 +11,7 @@ const links = [
 
 export function MarketingHeader() {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between bg-[#0c0c0e]/85 px-5 backdrop-blur md:px-10">
+    <header className="sticky top-0 z-30 flex items-center justify-between bg-[#0c0c0e]/85 px-5 py-3 backdrop-blur md:px-10">
       <Link href="/" aria-label="Bagwork home">
         <Wordmark className="text-sm" />
       </Link>
@@ -41,14 +42,7 @@ export function MarketingHeader() {
 }
 
 export function MarketingFooter() {
-  return (
-    <footer className="border-t border-white/5 px-6 py-10 text-sm text-[#8d8d98]">
-      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4">
-        <Wordmark className="text-xs" />
-        <p>Devnet markets. The Solana programs define settlement. This deployment does not move mainnet USDC.</p>
-      </div>
-    </footer>
-  );
+  return <SiteFooter />;
 }
 
 export function Prose({ title, lede, children }: { title: string; lede: string; children: React.ReactNode }) {

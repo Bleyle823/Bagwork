@@ -1,0 +1,14 @@
+---
+title: "Markets"
+description: "Browse Polymarket and Kalshi markets, filter by venue and category, and open a question for the chart, book, and ticket."
+sidebarTitle: "Markets"
+icon: "table-cells"
+---
+
+The board at `/markets` is one catalog. You can filter by venue, category, rewards, closing time, and frequency. Sports, esports, crypto, economics, and finance are categories of that same list.
+
+![Markets board](/images/markets.png)
+
+Open a question for the chance chart, the book, and the ticket. The chart polls `GET /api/v1/markets/{slug}/live`. Ranges are `1h`, `6h`, `1d`, `1w`, and `all`. See [Market live](/api-reference/market-live).
+
+Kalshi rows use the public market list. Polymarket rows use the condition id. A missing logo falls back to a letter badge. Prices on the board are display prices from those venues. Your fill is a Bagwork quote, not an order on the venue.

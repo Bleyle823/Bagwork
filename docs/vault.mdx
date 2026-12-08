@@ -1,8 +1,22 @@
 ---
-title: Vault
-description: Gross, locked, and free.
+title: "Vault"
+description: "Each trader has one vault. Gross is test USDC credited to it. Locked is open parlay collateral. Free is gross minus locked, and only free can leave."
+sidebarTitle: "Vault"
+icon: "vault"
 ---
 
-One vault per trader. Withdrawals spend free balance only. `lock_parlay` locks the taker stake and the maker collateral together. `settle` takes outcome 0, 1, or 2 for a win, a loss, or a void.
+Each signed-in address has one vault in `bagwork_vault`. Deposit adds gross. A parlay lock moves stake from free into locked. Withdrawals and new locks spend free balance only.
 
-![Vault balances](/diagrams/vault.svg)
+![Gross, locked, and free](/images/vault.png)
+
+| Balance | Meaning |
+| --- | --- |
+| Gross | Test USDC credited to the vault |
+| Locked | Collateral on open parlays |
+| Free | Gross minus locked |
+
+`GET /api/vault` returns those three numbers in USDC, not micro units. The header cash figure is the same free balance. See [Get vault](/api-reference/vault).
+
+`lock_parlay` locks your stake and the maker collateral in one transaction. `settle` takes win, lose, or void. After a win or a void, the released amount returns to free. After a loss, your locked stake does not return.
+
+The test mint and program id are on [Devnet](/devnet). This vault does not hold mainnet USDC.

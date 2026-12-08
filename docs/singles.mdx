@@ -1,6 +1,23 @@
 ---
-title: Singles
-description: Polymarket replaces the Hyperliquid single.
+title: "Singles"
+description: "A single is one Polymarket or Kalshi outcome. The ticket, book, and chart read that market. The position settles in the Bagwork vault."
+sidebarTitle: "Singles"
+icon: "chart-line"
 ---
 
-A single is one Polymarket outcome. The leg id is the condition id plus the side. The ticket, the book, and the chance chart read that market. Cash and shares settle in the Bagwork book.
+A single is one outcome on one question. Polymarket supplies the condition id, the book, and the price history. Kalshi supplies a second public catalog. Nothing you click is posted back to those venues. The position is yours inside Bagwork.
+
+A one-leg ticket is a one-leg quote request. Limit orders wait on `bagwork_markets`. Stake bounds and fees are on [Limits and fees](/limits-and-fees).
+
+![Market page with the chance chart and the ticket](/images/market.png)
+
+## What you read on the page
+
+| Piece | Source |
+| --- | --- |
+| Question and outcomes | Polymarket or Kalshi catalog |
+| Chart and tape | Venue history stored for that outcome |
+| Ticket buy and sell | One-leg quote, then a signature when the chain is ready |
+| Cash | Free balance in your vault |
+
+Two outcomes that share an exclusion key cannot sit in one parlay. That rule is for combos. A single only has one leg.

@@ -1,0 +1,15 @@
+---
+title: "POST /api/deposit/confirm"
+description: "POST /api/deposit/confirm submits the signature of a faucet transaction. The response includes the vault free balance after the cluster confirms."
+sidebarTitle: "POST /deposit/confirm"
+---
+
+`POST /api/deposit/confirm` checks a deposit signature and refreshes vault free balance. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"signature\":\"<signature>\"}" \
+  https://bagwork-umber.vercel.app/api/deposit/confirm
+```
+
+A confirmed deposit returns `cashMicro`, `signature`, `gross`, and `locked`. `cashMicro` and the balance fields are micro units. A signature the cluster does not accept returns 400.

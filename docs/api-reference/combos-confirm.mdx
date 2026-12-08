@@ -1,0 +1,15 @@
+---
+title: "POST /api/combos/confirm"
+description: "POST /api/combos/confirm finishes a combo after you sign. Send the request id, the maker, the legs, the stake, and the signature."
+sidebarTitle: "POST /combos/confirm"
+---
+
+`POST /api/combos/confirm` records the signature for a combo you accepted. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"stakeUsd\":2,\"maker\":\"Keel\",\"requestId\":\"<requestId>\",\"signature\":\"<signature>\",\"legs\":[{\"outcomeId\":\"<outcome>\",\"side\":\"yes\"}]}" \
+  https://bagwork-umber.vercel.app/api/combos/confirm
+```
+
+`signature` is the Solana transaction signature from the wallet. `legs`, `stakeUsd`, `maker`, and `requestId` match the accept call. A failed confirm is 400 `Could not confirm the combo.` or a more specific message from the chain check.

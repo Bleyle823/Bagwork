@@ -1,0 +1,16 @@
+---
+title: "API reference"
+description: "Bagwork HTTP routes live on the app origin. Signed-in calls send the bagwork_session cookie. Responses are JSON. There is no separate API host."
+sidebarTitle: "Introduction"
+icon: "code"
+---
+
+These routes are the app's own HTTP API. Call them on the origin you are signed into, for example `https://bagwork-umber.vercel.app` or `http://localhost:3847`. There is no separate public API host and no API key.
+
+Signed-in routes read the `bagwork_session` cookie set by [Session](/api-reference/session). A missing session returns 401. Send the cookie with `curl -b`.
+
+```bash
+curl -s https://bagwork-umber.vercel.app/api/v1/health
+```
+
+Amounts in request bodies are USDC (`amountUsd`, `stakeUsd`, `bet_amount`) unless a response field says `Micro`. Micro fields are integer test-USDC atoms, 6 decimals. Stake bounds are on [Limits and fees](/limits-and-fees).

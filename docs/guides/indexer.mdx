@@ -1,0 +1,12 @@
+---
+title: "Indexer"
+description: "The indexer stores Polymarket and Kalshi books in Postgres. Substreams stores vault locks and combo legs from the Bagwork programs."
+sidebarTitle: "Indexer"
+icon: "database"
+---
+
+The board reads Postgres, not the venues, on each page view. `apps/indexer` polls Polymarket Gamma and the public Kalshi market list into that database. Outcome history for the charts is sampled into the candles table. Market pages then poll [Market live](/api-reference/market-live).
+
+Chain state is separate. Substreams in `infra/substreams/bagwork-chain` writes vault balances, locks, combo legs, and the on-chain leaderboard into a `substreams` schema. The app still treats vault free balance from `GET /api/session` as the cash figure. It does not replace that number with the indexed balance.
+
+`GET /api/touches` is a server-sent stream of book touches for the open board. You do not need it to place a trade.

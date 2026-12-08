@@ -1,0 +1,28 @@
+---
+title: "Deposit and withdraw"
+description: "Deposit mints test USDC into your devnet vault after you sign. Withdraw sends free vault USDC to your wallet, or opens Minisend for a handoff."
+sidebarTitle: "Deposit and withdraw"
+icon: "wallet"
+---
+
+Deposit and withdraw both need a signed-in session. Amounts move only after you sign. The app does not pull test USDC out of the vault by itself.
+
+## Deposit
+
+Choose Deposit in the header. `POST /api/deposit` builds a faucet transaction when the devnet programs are configured. Sign it in the wallet, then `POST /api/deposit/confirm` with the signature. Free balance updates from the vault, not from a guessed number.
+
+## Withdraw to your wallet
+
+On Portfolio, choose Withdraw, then Wallet. Enter an amount up to your free balance and sign. Free vault USDC goes to your wallet's token account on Solana devnet.
+
+![Withdraw to the wallet](/images/withdraw-wallet.png)
+
+`POST /api/withdraw` with `{ "amountUsd": 1 }` returns a transaction when the amount is at least one micro unit. Post the same route again with `{ "signature": "<signature>" }` after you sign.
+
+## M-Pesa
+
+The M-Pesa tab does not take an amount and does not sign. It shows your Solana address and opens [Minisend](https://app.minisend.xyz). You send USDC to the deposit address Minisend displays, then cash out there.
+
+![M-Pesa handoff](/images/withdraw-mpesa.png)
+
+Bagwork test USDC is a devnet mint. Minisend deposits are mainnet USDC. Do not send the faucet mint to Minisend. The tab does not debit the vault.

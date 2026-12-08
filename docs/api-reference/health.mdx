@@ -1,0 +1,22 @@
+---
+title: "GET /api/v1/health"
+description: "GET /api/v1/health reports the Solana cluster, whether devnet programs are configured, and whether the Keel maker has free collateral."
+sidebarTitle: "GET /health"
+---
+
+`GET /api/v1/health` tells you if this deployment can lock a parlay. It does not require a session.
+
+```bash
+curl -s https://bagwork-umber.vercel.app/api/v1/health
+```
+
+| Field | Meaning |
+| --- | --- |
+| `mode` | `devnet` when the programs and payer are configured, otherwise the unconfigured mode |
+| `cluster` | Solana cluster name |
+| `publicRpc` | True when the RPC URL is the public devnet endpoint |
+| `keelOnline` | True when the Keel maker vault has free collateral |
+| `keelFreeUsd` | Keel's free balance in test USDC |
+| `explorer` | Explorer link for the vault program |
+
+A quote can still fail when `keelOnline` is false. The route does not place a trade.

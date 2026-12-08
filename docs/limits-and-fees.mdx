@@ -1,0 +1,26 @@
+---
+title: "Limits and fees"
+description: "Stake is 1 to 1000 test USDC. The taker fee is 100 bps of stake. The profit fee is 100 bps of the winner profit, stored when the position opens."
+sidebarTitle: "Limits and fees"
+icon: "scale-balanced"
+---
+
+Every stake bound and fee rate in this deployment lives here. Other pages link to this one instead of repeating the numbers. The rate is copied onto the position when it opens. A later change to the constants does not rewrite an open position.
+
+| Rule | Value |
+| --- | --- |
+| Taker fee | 100 bps of stake (`TAKER_FEE_BPS`) |
+| Profit fee | 100 bps of the winner's profit (`PROFIT_FEE_BPS`) |
+| Minimum stake | 1 test USDC |
+| Maximum stake | 1000 test USDC |
+| Legs on a quote request | 1 to 5 |
+| Legs on the combo slip | 2 to 5 |
+| Maximum payout multiple | 1000 |
+
+A one-leg quote is how a ticket trades. The combo screen asks for at least two legs.
+
+## How the fees apply
+
+The taker fee comes off the stake before makers price the payout. If every leg wins, the profit fee comes off your profit. If any leg loses, the profit fee comes off the maker's profit. A void returns both sides, including the taker fee.
+
+Odds you see on a quote already use the stake after the taker fee. Do not subtract that fee a second time when you read the payout.

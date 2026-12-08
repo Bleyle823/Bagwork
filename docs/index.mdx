@@ -1,8 +1,55 @@
 ---
-title: Bagwork
-description: Polymarket singles and Solana parlays.
+title: "Bagwork: prediction markets on Solana"
+description: "Bagwork lists Polymarket and Kalshi markets and settles parlays in test USDC on Solana devnet. You sign each lock in your wallet."
+sidebarTitle: "Introduction"
+icon: "house"
 ---
 
-Bagwork is a trading app. Singles use Polymarket. Parlays settle on Solana devnet in test USDC.
+Bagwork is a trading app for singles and parlays. A single shows a Polymarket or Kalshi market. A parlay locks in the Bagwork vault on Solana devnet, and you sign that transaction in your wallet. Balances are test USDC.
 
-![Product split](/diagrams/product-split.svg)
+![Three catalogs: Polymarket singles, the Kalshi list, and Solana parlays](/images/product-split.png)
+
+<Columns cols={3}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Run the app, sign in, and lock a two-leg parlay.
+  </Card>
+  <Card title="Parlays" icon="arrows-spin" href="/parlays">
+    Quote, commit, lock, then win, lose, or void.
+  </Card>
+  <Card title="API reference" icon="code" href="/api-reference/introduction">
+    Session cookie calls for quotes, deposits, and cash out.
+  </Card>
+</Columns>
+
+## How a trade moves
+
+<Steps>
+  <Step title="Pick outcomes">
+    Open [Markets](https://bagwork-umber.vercel.app/markets) and choose one outcome, or open Combos and choose two to five.
+  </Step>
+  <Step title="Take a quote">
+    Makers return a payout. You commit the quote you see. The numbers live on [Limits and fees](/limits-and-fees).
+  </Step>
+  <Step title="Sign the lock">
+    Your wallet signs `lock_parlay`. Stake and maker collateral sit in the vault until the venues resolve.
+  </Step>
+</Steps>
+
+![Markets board](/images/markets.png)
+
+## Where to go next
+
+<Columns cols={2}>
+  <Card title="Sign in" icon="wallet" href="/sign-in">
+    Email, Google, or Phantom through Reown.
+  </Card>
+  <Card title="Vault" icon="vault" href="/vault">
+    Gross, locked, and free test USDC.
+  </Card>
+  <Card title="Deposit and withdraw" icon="arrow-right-arrow-left" href="/guides/deposit-and-withdraw">
+    Faucet into the vault, or send free balance to your wallet.
+  </Card>
+  <Card title="Devnet programs" icon="link" href="/devnet">
+    Vault, markets, and combo program ids.
+  </Card>
+</Columns>

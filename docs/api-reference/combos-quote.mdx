@@ -1,0 +1,19 @@
+---
+title: "POST /api/combos/quote"
+description: "POST /api/combos/quote opens a quote request and returns maker quotes, the fee, and requestId. GET with id lists quotes again."
+sidebarTitle: "POST /combos/quote"
+---
+
+`POST /api/combos/quote` is the combo slip's quote call. It requires a session. The body limit is 8000 bytes. Stake bounds are on [Limits and fees](/limits-and-fees).
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"stakeUsd\":2,\"legs\":[{\"outcomeId\":\"<outcome>\",\"side\":\"yes\"},{\"outcomeId\":\"<outcome>\",\"side\":\"yes\"}]}" \
+  https://bagwork-umber.vercel.app/api/combos/quote
+```
+
+The response includes `quotes`, `feeMicro`, `userCostMicro`, and `requestId`. The route waits about one second for a maker, then asks Keel to fill if the book is still empty.
+
+`GET /api/combos/quote?id=<requestId>` returns `{ "quotes", "requestId" }` for a request you can read while signed in. A missing `id` is 400 `Missing quote id.`
+
+A missing session is 401 `Sign in to request a quote.` Too many requests is 429.

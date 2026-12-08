@@ -262,11 +262,6 @@ export function PortfolioDesk({
           ))}
         </ul>
       )}
-      <footer className="mx-auto mt-24 flex max-w-5xl items-center justify-end gap-4 border-t border-dotted border-white/20 px-6 pb-8 pt-4 text-xs text-[#8d8d98]">
-        <Link href="/about">About</Link>
-        <Link href="/docs">Terms</Link>
-        <Link href="/docs">Privacy</Link>
-      </footer>
       <DepositDialog open={deposit} onClose={() => setDeposit(false)} />
       <WithdrawDialog open={withdraw} onClose={() => setWithdraw(false)} cashMicro={cash} />
     </div>

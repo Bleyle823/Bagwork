@@ -1,0 +1,15 @@
+---
+title: "POST /api/orders/cancel"
+description: "POST /api/orders/cancel cancels one resting order you own. Send the order id. A successful cancel returns ok true."
+sidebarTitle: "POST /orders/cancel"
+---
+
+`POST /api/orders/cancel` cancels one order on the signed-in account. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"id\":\"<order-id>\"}" \
+  https://bagwork-umber.vercel.app/api/orders/cancel
+```
+
+Success is `{ "ok": true }`. An unknown id returns 400 `Could not cancel.` or a more specific message. This does not cash out a parlay that is already locked. Use [Cash out](/api-reference/cash-out) for that.

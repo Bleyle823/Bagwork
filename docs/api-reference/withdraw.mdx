@@ -1,0 +1,27 @@
+---
+title: "POST /api/withdraw"
+description: "POST /api/withdraw builds a transaction that sends free vault USDC to your wallet. Call it again with the signature after you sign."
+sidebarTitle: "POST /withdraw"
+---
+
+`POST /api/withdraw` spends free vault balance only. A missing session is 401 `Sign in to trade.` This route does not send funds to Minisend. The M-Pesa tab is a link, described in [Deposit and withdraw](/guides/deposit-and-withdraw).
+
+Build the transaction:
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"amountUsd\":1}" \
+  https://bagwork-umber.vercel.app/api/withdraw
+```
+
+The response includes `needsSignature: true`, `amountMicro`, and the transaction fields to sign. An amount below one micro unit returns 400 `Enter an amount to withdraw.`
+
+After the wallet signs, post the signature:
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"signature\":\"<signature>\"}" \
+  https://bagwork-umber.vercel.app/api/withdraw
+```
+
+That second call returns `cashMicro`, `signature`, `gross`, and `locked` once the vault account is visible.

@@ -1,6 +1,24 @@
 ---
-title: Devnet
-description: Program ids and the test mint.
+title: "Devnet programs"
+description: "Bagwork is deployed on Solana devnet. These are the vault, markets, and combo program ids, plus the test USDC mint. Do not rotate them."
+sidebarTitle: "Devnet"
+icon: "link"
 ---
 
-Cluster is Solana devnet. Program ids live in `Anchor.toml` and `.env.example`. The test USDC mint is created by the deploy script. The resolver that copies a Polymarket or Kalshi result on chain is an operator crank.
+Settlement runs on Solana devnet. The program ids below are the live deployment. Do not regenerate them.
+
+| Program | Id |
+| --- | --- |
+| `bagwork_vault` | `GcBMHUDbcZVVqQ1bgmtoy7ghmEtJAATS4kS8v2s6xifv` |
+| `bagwork_markets` | `GHdTxQepFjVLxztDxJtaVAmaygtmafZ9KzrJ5RfDk6A7` |
+| `bagwork_combo` | `6w31dMzEYoqeMFSbFdBrfHbNArwUZPCYQjKLaPAfdhJa` |
+
+Test USDC mint (6 decimals): `7bEkF8uXGTsS6HHHymVqefvMNMcSuvcf4T6hgXUWQiFN`.
+
+Deploy transactions:
+
+- [Vault](https://explorer.solana.com/tx/5ghVGHkYXBQUZAa4aYzhjHaADLEBxUS8dr2FseHdCMu7dKGoz4DLoch4p6Um2p2CRz7ytxERzvyY4Pd4sGzJAToV?cluster=devnet)
+- [Markets](https://explorer.solana.com/tx/4FtUfTEaRdEnRvKAE7kc22PQBFTEkjdenNNo7j7eb3pi68XTtWk3PBk84uxSf2sX9eDLL7ZSuZhLyDF4Mnv4dog?cluster=devnet)
+- [Combo](https://explorer.solana.com/tx/5WMCW4WqZbBkcqicqHBf5rnPjyH86tzbSafyZCdi9PJ8CRfe7wN3sNZ7QFXBibAB86mgb8kdacf6qg3fDoYjHiQL?cluster=devnet)
+
+`GET /api/v1/health` returns `mode`, `cluster`, and whether Keel has free collateral to quote. Public `api.devnet.solana.com` rate-limits a live lock. The app is meant to use a dedicated RPC URL in its own environment, which is not part of this reference.

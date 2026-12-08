@@ -1,0 +1,33 @@
+---
+title: "Session"
+description: "POST /api/session opens a session for a Solana address. GET returns it. DELETE clears the bagwork_session cookie. Later trading routes require that cookie."
+sidebarTitle: "Session"
+---
+
+`/api/session` is how the app attaches a Solana address to a browser. The response sets or clears the `bagwork_session` cookie.
+
+## Get the session
+
+`GET /api/session` returns `{ "session": null }` when you are signed out. When you are signed in, `session.cashMicro` is the vault free balance in micro units after a vault read. Other session fields include `address`, `accountId`, `displayName`, and `email` when the sign-in method provided one.
+
+## Open a session
+
+`POST /api/session` accepts:
+
+| Field | Meaning |
+| --- | --- |
+| `address` | Solana address, base58, 32 to 44 characters |
+| `displayName` | Shown name, trimmed to 20 characters |
+| `identities` | Optional list of `{ provider, subject, email }` where provider is `wallet`, `google`, or `email` |
+
+On a devnet deployment that has a mint configured, a body without `address` returns 400 and `Sign in with a Solana wallet.` A body larger than 4000 bytes returns 413.
+
+```bash
+curl -s -c cookies.txt -H "content-type: application/json" \
+  -d "{\"address\":\"<your-address>\",\"displayName\":\"trader\"}" \
+  https://bagwork-umber.vercel.app/api/session
+```
+
+## Close the session
+
+`DELETE /api/session` clears the cookie and returns `{ "ok": true }`.

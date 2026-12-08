@@ -1,0 +1,15 @@
+---
+title: "POST /api/combos/cashout"
+description: "POST /api/combos/cashout asks for a cash-out on an open position. The response includes a transaction when a bid exists. You sign it next."
+sidebarTitle: "POST /cashout"
+---
+
+`POST /api/combos/cashout` starts a cash-out for one open position. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"id\":\"<position-id>\"}" \
+  https://bagwork-umber.vercel.app/api/combos/cashout
+```
+
+`id` is the position id from Portfolio. When a bid exists, the response includes `needsSignature: true`, `transaction`, and `bidMicro`. Sign `transaction`, then call [Confirm cash out](/api-reference/cash-out-confirm). No bid returns 400 and the position stays open.

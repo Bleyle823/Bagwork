@@ -1,6 +1,18 @@
 ---
-title: Sign in
-description: Privy on Solana.
+title: "Sign in with Reown"
+description: "Sign in to Bagwork with email, Google, or Phantom. The session is your Solana address, and later calls send that session cookie."
+sidebarTitle: "Sign in"
+icon: "key"
 ---
 
-Set `NEXT_PUBLIC_PRIVY_APP_ID` and `PRIVY_APP_SECRET`. The app mounts Privy's embedded Solana wallet. Without the app id, the deposit dialog says Privy is not configured and sign-in stays a devnet session.
+Bagwork signs you in with Reown AppKit. You can use email, Google, or a Phantom wallet. The session is the Solana address those methods connect. Deposit, quote, and lock calls require that session.
+
+## In the app
+
+Choose Sign in on any trade page. Email and Google open the Reown modal. Phantom signs in the wallet you already have installed. After you connect, the header shows your test USDC balance and the address.
+
+The app then calls `POST /api/session` with that address. Later requests from the same browser send the `bagwork_session` cookie. See [Session](/api-reference/session).
+
+## What the session is not
+
+Sign-in does not move mainnet USDC. The cluster is Solana devnet, and the mint is the Bagwork test USDC mint on [Devnet](/devnet). Disconnect clears the cookie with `DELETE /api/session`. It does not close the on-chain vault.

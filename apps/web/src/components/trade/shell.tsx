@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/mark";
+import { SiteFooter } from "@/components/site-footer";
 import { Modal } from "@/components/ui";
 import { explorerAccount } from "@/lib/explorer";
 import { formatUsd } from "@/lib/money";
@@ -109,9 +110,9 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
   }
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#1a1a1a] text-[#f4f4f5]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#1a1a1a] text-[#f4f4f5]">
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#1a1a1a]">
-        <div className="flex h-14 items-center gap-4 px-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:flex-nowrap">
           <Link href="/markets" aria-label="Bagwork markets" className="shrink-0">
             <Wordmark className="text-[13px]" />
           </Link>
@@ -136,7 +137,7 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="mx-auto flex h-9 min-w-0 max-w-md flex-1 items-center justify-between rounded-full bg-[#272727] px-4 text-sm text-[#8e8e98]"
+            className="order-last flex h-9 w-full min-w-0 items-center justify-between rounded-full bg-[#272727] px-4 text-sm text-[#8e8e98] lg:order-none lg:mx-auto lg:w-auto lg:max-w-md lg:flex-1"
           >
             <span className="truncate">{combo ? "Search markets you can combine" : "Search markets and traders..."}</span>
             <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-[#a1a1aa]">⌘K</kbd>
@@ -198,7 +199,8 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
           </nav>
         )}
       </header>
-      <main>{children}</main>
+      <main className="flex-1">{children}</main>
+      <SiteFooter />
       <DepositDialog open={depositOpen} onClose={() => setDepositOpen(false)} />
       <Modal open={searchOpen} title={combo ? "Search combos" : "Search"} onClose={() => setSearchOpen(false)}>
         <form onSubmit={submitSearch}>

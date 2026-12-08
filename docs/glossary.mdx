@@ -1,0 +1,27 @@
+---
+title: "Glossary"
+description: "Definitions for parlays, quote requests, exclusion keys, the vault balances, and the Solana instructions Bagwork uses on devnet."
+sidebarTitle: "Glossary"
+icon: "book"
+---
+
+These terms are the ones the app and the API use. Fee numbers are on [Limits and fees](/limits-and-fees), not here.
+
+| Term | Meaning |
+| --- | --- |
+| Single | One outcome on one question. The ticket is a one-leg quote request. |
+| Parlay | One position that pays only if every leg wins. |
+| Leg | One outcome plus a side, yes or no. |
+| Exclusion key | A tag that blocks two legs from the same event, the same game, or a cross-venue copy of a match. |
+| Quote request | Your legs and stake, before you commit. |
+| Quote | A maker's payout for that request. |
+| Commit | You accept the quote you were shown. The maker still has to confirm. |
+| `lock_parlay` | The transaction you sign. It locks your stake and the maker collateral. |
+| Position | The locked parlay after commit. |
+| Gross | Test USDC credited to your vault. |
+| Locked | Collateral held for open parlays. |
+| Free | Gross minus locked. Withdrawals spend this. |
+| Taker | You, when you request and commit a quote. |
+| Maker | The account that quotes a payout and posts collateral. Keel is the maker bot in this deployment. |
+| Void | A leg that resolves neither win nor lose. Both sides are released. |
+| Test USDC | The devnet mint Bagwork uses. It is not mainnet USDC. |

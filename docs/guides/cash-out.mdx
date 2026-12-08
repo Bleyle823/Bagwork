@@ -1,0 +1,24 @@
+---
+title: "Cash out"
+description: "Cash out an open parlay from Portfolio. You sign the transaction the app returns, then post the signature to confirm."
+sidebarTitle: "Cash out"
+icon: "hand-holding-dollar"
+---
+
+An open parlay can be cashed out before the venues resolve. Portfolio shows Cash out on a position that has a bid. You sign that transaction. The vault only releases what the cash-out instruction pays.
+
+![Portfolio](/images/portfolio.png)
+
+<Steps>
+  <Step title="Open Portfolio">
+    Go to [Portfolio](https://bagwork-umber.vercel.app/portfolio) and choose the open position.
+  </Step>
+  <Step title="Request the bid">
+    `POST /api/combos/cashout` with the position id. When a bid exists, the response includes a transaction.
+  </Step>
+  <Step title="Confirm">
+    Sign the transaction, then `POST /api/combos/cashout/confirm` with the same id and the signature.
+  </Step>
+</Steps>
+
+If there is no bid, the route returns an error and the position stays open. Settlement later still follows [Parlays](/parlays).

@@ -1,0 +1,15 @@
+---
+title: "POST /api/combos/cashout/confirm"
+description: "POST /api/combos/cashout/confirm completes a cash-out. Send the position id and the signature of the transaction you just signed."
+sidebarTitle: "POST /cashout/confirm"
+---
+
+`POST /api/combos/cashout/confirm` submits the signature for a cash-out you already built. A missing session is 401 `Sign in to trade.`
+
+```bash
+curl -s -b "bagwork_session=<session>" -H "content-type: application/json" \
+  -d "{\"id\":\"<position-id>\",\"signature\":\"<signature>\"}" \
+  https://bagwork-umber.vercel.app/api/combos/cashout/confirm
+```
+
+A bad id or a signature the cluster rejects returns 400 `Could not confirm the cash-out.` The position stays open until a signature confirms.

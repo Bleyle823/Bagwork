@@ -2,12 +2,70 @@
   "$schema": "https://mintlify.com/docs.json",
   "name": "Bagwork",
   "theme": "mint",
-  "colors": { "primary": "#ff5a1f" },
+  "colors": {
+    "primary": "#7c6bff",
+    "light": "#9b8cff",
+    "dark": "#5b4fd6"
+  },
+  "favicon": "/favicon.png",
+  "logo": {
+    "light": "/logo/logo-mark-ink.png",
+    "dark": "/logo/logo-mark.png"
+  },
+  "navbar": {
+    "primary": {
+      "type": "button",
+      "label": "Open app",
+      "href": "https://bagwork-umber.vercel.app"
+    }
+  },
   "navigation": {
     "groups": [
       {
-        "group": "Bagwork",
-        "pages": ["index", "singles", "parlays", "vault", "devnet", "sign-in", "indexer"]
+        "group": "Get started",
+        "pages": ["index", "quickstart", "sign-in"]
+      },
+      {
+        "group": "Concepts",
+        "pages": ["singles", "parlays", "limits-and-fees", "vault", "glossary"]
+      },
+      {
+        "group": "Guides",
+        "pages": [
+          "guides/markets",
+          "guides/combos",
+          "guides/cash-out",
+          "guides/deposit-and-withdraw",
+          "guides/indexer"
+        ]
+      },
+      {
+        "group": "API reference",
+        "pages": [
+          "api-reference/introduction",
+          "api-reference/health",
+          "api-reference/session",
+          "api-reference/featured",
+          "api-reference/market-live",
+          "api-reference/quote-requests",
+          "api-reference/quote-request",
+          "api-reference/commit",
+          "api-reference/combos-quote",
+          "api-reference/combos-accept",
+          "api-reference/combos-confirm",
+          "api-reference/cash-out",
+          "api-reference/cash-out-confirm",
+          "api-reference/deposit",
+          "api-reference/deposit-confirm",
+          "api-reference/withdraw",
+          "api-reference/orders",
+          "api-reference/cancel-order",
+          "api-reference/vault"
+        ]
+      },
+      {
+        "group": "Devnet",
+        "pages": ["devnet"]
       }
     ]
   }
