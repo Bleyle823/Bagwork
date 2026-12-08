@@ -102,6 +102,7 @@ export type ComboView = {
   createdAt: string;
   lockSignature?: string | null;
   settleSignature?: string | null;
+  onChain?: boolean;
   legs: {
     questionId: string;
     outcomeId: string;

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { Connection, Transaction } from "@solana/web3.js";
 import bs58 from "bs58";
 
 const PUBLIC_DEVNET = "https://api.devnet.solana.com";
@@ -9,13 +10,12 @@ export function rpcUrl() {
   return process.env.NEXT_PUBLIC_SOLANA_RPC?.trim() || PUBLIC_DEVNET;
 }
 
-export async function signAndBroadcast(
-  signTransaction: (transaction: import("@solana/web3.js").Transaction) => Promise<import("@solana/web3.js").Transaction>,
-  base64: string,
-) {
-  const { Connection, Transaction } = await import("@solana/web3.js");
+export function decodeTransaction(base64: string) {
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  const signed = await signTransaction(Transaction.from(bytes));
+  return Transaction.from(bytes);
+}
+
+export async function broadcastSigned(signed: Transaction) {
   const signature = await new Connection(rpcUrl(), "confirmed").sendRawTransaction(signed.serialize(), {
     skipPreflight: false,
   });
@@ -23,12 +23,45 @@ export async function signAndBroadcast(
   return signature;
 }
 
+export async function signAndBroadcast(
+  signTransaction: (transaction: Transaction) => Promise<Transaction>,
+  base64: string,
+) {
+  const signed = await signTransaction(decodeTransaction(base64));
+  return broadcastSigned(signed);
+}
+
 function injectedWallet() {
   return (
     window as Window & {
-      solana?: { signTransaction?: (tx: import("@solana/web3.js").Transaction) => Promise<import("@solana/web3.js").Transaction> };
+      solana?: {
+        publicKey?: { toBase58?: () => string; toString?: () => string };
+        signTransaction?: (tx: import("@solana/web3.js").Transaction) => Promise<import("@solana/web3.js").Transaction>;
+      };
     }
   ).solana;
+}
+
+export function solanaAddress(value: string | undefined) {
+  if (!value) return undefined;
+  const raw = value.includes(":") ? (value.split(":").pop() ?? value) : value;
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(raw) ? raw : undefined;
+}
+
+export function pickSolanaAddress(account: {
+  address?: string;
+  caipAddress?: string;
+  allAccounts?: { address?: string; caipAddress?: string; namespace?: string }[];
+}) {
+  const fromList = account.allAccounts?.find((item) => item.namespace === "solana" || Boolean(solanaAddress(item.address) || solanaAddress(item.caipAddress)));
+  return solanaAddress(account.address) ?? solanaAddress(account.caipAddress) ?? solanaAddress(fromList?.address) ?? solanaAddress(fromList?.caipAddress);
+}
+
+export function injectedSignerAddress() {
+  const key = injectedWallet()?.publicKey;
+  if (!key) return undefined;
+  const text = typeof key.toBase58 === "function" ? key.toBase58() : typeof key.toString === "function" ? key.toString() : "";
+  return solanaAddress(text);
 }
 
 export function hasInjectedSigner() {

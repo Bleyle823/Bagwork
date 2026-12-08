@@ -6,7 +6,6 @@ import {
   SystemProgram,
   Transaction,
   TransactionInstruction,
-  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import {
   AuthorityType,
@@ -86,8 +85,18 @@ export function keelKeypair(payer = loadPayer()) {
   return Keypair.fromSeed(createHash("sha256").update(Buffer.from(payer.secretKey)).update(KEEL_SEED).digest().subarray(0, 32));
 }
 
+let primaryConnection: Connection | null = null;
+let fallbackConnection: Connection | null = null;
+
 export function connection() {
-  return new Connection(RPC_URL, "confirmed");
+  primaryConnection ??= new Connection(RPC_URL, "confirmed");
+  return primaryConnection;
+}
+
+function publicDevnetConnection() {
+  if (RPC_URL === PUBLIC_DEVNET) return connection();
+  fallbackConnection ??= new Connection(PUBLIC_DEVNET, "confirmed");
+  return fallbackConnection;
 }
 
 export function vaultPda(owner: PublicKey, program = vaultProgram()) {
@@ -102,6 +111,11 @@ export function faucetPda(program = vaultProgram()) {
   return PublicKey.findProgramAddressSync([Buffer.from("faucet")], program);
 }
 
+function retryableRpc(error: unknown) {
+  const text = error instanceof Error ? `${error.message} ${error.cause instanceof Error ? error.cause.message : ""}` : String(error);
+  return /429|Too Many|failed to fetch|fetch failed|failed to get info about account|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|timed out|socket/i.test(text);
+}
+
 async function rpcRetry<T>(run: () => Promise<T>): Promise<T> {
   let last: unknown;
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -109,20 +123,98 @@ async function rpcRetry<T>(run: () => Promise<T>): Promise<T> {
       return await run();
     } catch (error) {
       last = error;
-      const text = error instanceof Error ? error.message : String(error);
-      if (!/429|Too Many|failed to fetch|ECONNRESET|timed out/i.test(text) || attempt === 5) throw error;
+      if (!retryableRpc(error) || attempt === 5) throw error;
       await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
     }
   }
   throw last instanceof Error ? last : new Error("RPC failed.");
 }
 
+async function readAccount(pubkey: PublicKey) {
+  try {
+    return await rpcRetry(() => connection().getAccountInfo(pubkey, "confirmed"));
+  } catch (error) {
+    if (RPC_URL === PUBLIC_DEVNET || !retryableRpc(error)) throw error;
+    return publicDevnetConnection().getAccountInfo(pubkey, "confirmed");
+  }
+}
+
+async function readAccounts(pubkeys: PublicKey[]) {
+  try {
+    return await rpcRetry(() => connection().getMultipleAccountsInfo(pubkeys, "confirmed"));
+  } catch (error) {
+    if (RPC_URL === PUBLIC_DEVNET || !retryableRpc(error)) throw error;
+    return publicDevnetConnection().getMultipleAccountsInfo(pubkeys, "confirmed");
+  }
+}
+
+/** "confirmed" on the primary RPC, or any status on the public devnet fallback. */
+async function signatureLanded(signature: string) {
+  const endpoints = RPC_URL === PUBLIC_DEVNET ? [connection()] : [publicDevnetConnection(), connection()];
+  for (const conn of endpoints) {
+    try {
+      const status = await conn.getSignatureStatuses([signature]);
+      const value = status.value[0];
+      if (!value) continue;
+      if (value.err) throw new Error("House transaction failed on devnet.");
+      if (value.confirmationStatus) return true;
+    } catch (error) {
+      if (error instanceof Error && error.message === "House transaction failed on devnet.") throw error;
+    }
+  }
+  return false;
+}
+
+async function latestBlockhash() {
+  if (RPC_URL === PUBLIC_DEVNET) return connection().getLatestBlockhash("confirmed");
+  try {
+    return await Promise.race([
+      connection().getLatestBlockhash("confirmed"),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("blockhash timeout")), 2_500)),
+    ]);
+  } catch {
+    return publicDevnetConnection().getLatestBlockhash("confirmed");
+  }
+}
+
+async function submitRaw(raw: Buffer) {
+  try {
+    return await connection().sendRawTransaction(raw, { skipPreflight: false, maxRetries: 5 });
+  } catch (error) {
+    if (RPC_URL === PUBLIC_DEVNET || !retryableRpc(error)) throw error;
+    return publicDevnetConnection().sendRawTransaction(raw, { skipPreflight: false, maxRetries: 5 });
+  }
+}
+
+/** Operator-signed house transactions. Confirm on public devnet too: the primary RPC often misses a landed signature and then reports the blockhash as expired. */
 async function send(payer: Keypair, extraSigners: Keypair[], ixs: TransactionInstruction[]) {
-  const conn = connection();
-  return rpcRetry(async () => {
-    const tx = new Transaction().add(...ixs);
-    return sendAndConfirmTransaction(conn, tx, [payer, ...extraSigners], { commitment: "confirmed" });
-  });
+  let last: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const latest = await latestBlockhash();
+      const tx = new Transaction().add(...ixs);
+      tx.feePayer = payer.publicKey;
+      tx.recentBlockhash = latest.blockhash;
+      tx.sign(payer, ...extraSigners);
+      const signature = await submitRaw(tx.serialize());
+      const started = Date.now();
+      while (Date.now() - started < 12_000) {
+        if (await signatureLanded(signature)) return signature;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+      if (await signatureLanded(signature)) return signature;
+      last = new Error("Devnet did not confirm the house transaction. Try again.");
+    } catch (error) {
+      last = error;
+      if (error instanceof Error && error.message === "House transaction failed on devnet.") throw error;
+      if (!retryableRpc(error)) break;
+    }
+  }
+  const message = last instanceof Error ? last.message : "";
+  if (/block height exceeded|has expired/.test(message)) {
+    throw new Error("Devnet did not confirm the house transaction. Try again.");
+  }
+  throw last instanceof Error ? last : new Error("Devnet did not confirm the house transaction. Try again.");
 }
 
 function openVaultIx(owner: PublicKey, mint: PublicKey) {
@@ -163,13 +255,21 @@ function faucetIx(owner: PublicKey, mint: PublicKey, amount: number) {
 }
 
 async function accountExists(pubkey: PublicKey) {
-  return Boolean(await rpcRetry(() => connection().getAccountInfo(pubkey, "confirmed")));
+  return Boolean(await readAccount(pubkey));
 }
 
+const solFundedAt = new Map<string, number>();
+
 async function fundIfNeeded(payer: Keypair, dest: PublicKey, lamports = 50_000_000) {
-  const info = await rpcRetry(() => connection().getAccountInfo(dest, "confirmed"));
-  if (info && info.lamports >= lamports) return;
+  const key = dest.toBase58();
+  if (Date.now() - (solFundedAt.get(key) ?? 0) < 10 * 60_000) return;
+  const info = await readAccount(dest);
+  if (info && info.lamports >= 10_000) {
+    solFundedAt.set(key, Date.now());
+    return;
+  }
   await send(payer, [], [SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: dest, lamports })]);
+  solFundedAt.set(key, Date.now());
 }
 
 export async function ensureVault(owner: Keypair, mint = mintPubkey()) {
@@ -192,7 +292,7 @@ async function serializeForOwner(owner: PublicKey, ixs: TransactionInstruction[]
   const conn = connection();
   const tx = new Transaction();
   tx.feePayer = feePayer;
-  tx.recentBlockhash = (await conn.getLatestBlockhash("confirmed")).blockhash;
+  tx.recentBlockhash = (await rpcRetry(() => conn.getLatestBlockhash("confirmed"))).blockhash;
   tx.add(...ixs);
   if (feePayer.equals(loadPayer().publicKey) && !owner.equals(feePayer)) {
     tx.partialSign(loadPayer());
@@ -231,46 +331,65 @@ export async function faucetOnChain(amountMicro: number, owner = loadPayer()) {
   ]);
 }
 
-/** Mint to Keel until free balance covers collateral, or the faucet lifetime is spent. */
+const houseCache = { keelAt: 0, keelFree: 0, feeAt: 0 };
+
+function rememberKeel(vault: { free: number } | null) {
+  houseCache.keelAt = Date.now();
+  houseCache.keelFree = vault?.free ?? 0;
+}
+
+async function ensureFeeVault(feeKp: Keypair) {
+  if (Date.now() - houseCache.feeAt < 30_000) return;
+  await ensureVault(feeKp);
+  houseCache.feeAt = Date.now();
+}
+
+/** Mint to Keel at most once when free balance does not cover collateral. */
 export async function ensureKeelCollateral(collateralMicro: number) {
   if (!chainStatus().ready || collateralMicro <= 0) return;
+  if (Date.now() - houseCache.keelAt < 30_000 && houseCache.keelFree >= collateralMicro) return;
   const keel = keelKeypair();
   await ensureVault(keel);
   const owner = keel.publicKey.toBase58();
-  for (let i = 0; i < 12; i++) {
-    const vault = await readVault(owner);
-    const free = vault?.free ?? 0;
-    if (free >= collateralMicro) return;
-    const room = Math.max(0, FAUCET_LIFETIME_MICRO - (vault?.faucetTaken ?? 0));
-    const mintAmount = Math.min(FAUCET_CAP_MICRO, room, Math.max(1, collateralMicro - free));
-    if (mintAmount < 1) throw new Error("Quotes are unavailable right now. Try again in a moment.");
-    await faucetOnChain(mintAmount, keel);
+  let vault = await readVault(owner);
+  if ((vault?.free ?? 0) >= collateralMicro) {
+    rememberKeel(vault);
+    return;
   }
-  const vault = await readVault(owner);
+  const room = Math.max(0, FAUCET_LIFETIME_MICRO - (vault?.faucetTaken ?? 0));
+  const mintAmount = Math.min(FAUCET_CAP_MICRO, room, Math.max(0, collateralMicro - (vault?.free ?? 0)));
+  if (mintAmount < 1) throw new Error("Quotes are unavailable right now. Try again in a moment.");
+  await faucetOnChain(mintAmount, keel);
+  vault = await readVault(owner);
+  rememberKeel(vault);
   if (!vault || vault.free < collateralMicro) throw new Error("Quotes are unavailable right now. Try again in a moment.");
 }
 
-/** Mint to this owner's vault. If we do not hold the key, return an unsigned tx for the connected wallet. */
-export async function faucetForOwner(address: string, amountMicro: number) {
+/** Fund the house and the bettor's fee SOL while a quote is built, so the lock can return immediately. */
+export async function prepareHouse(collateralMicro: number, takerAddress?: string) {
+  if (!chainStatus().ready) return;
+  await ensureFeeVault(feeKeypair());
+  await ensureKeelCollateral(collateralMicro);
+  const taker = takerAddress ? tryPubkey(takerAddress) : null;
+  if (taker && !taker.equals(loadPayer().publicKey)) await fundIfNeeded(loadPayer(), taker);
+}
+
+/** Mint to this owner's vault. The connected wallet signs, including when that wallet is the operator. */
+export async function faucetForOwner(address: string, amountMicro: number, opts: { vaultOpen?: boolean } = {}) {
   if (!chainStatus().ready) return { signature: null as string | null };
   const ownerKey = tryPubkey(address);
   if (!ownerKey) return { signature: null as string | null };
   const payer = loadPayer();
-  if (ownerKey.equals(payer.publicKey)) {
-    const signature = await faucetOnChain(amountMicro, payer);
-    return { signature };
-  }
   await fundIfNeeded(payer, ownerKey);
   const [vault] = vaultPda(ownerKey);
   const ixs: TransactionInstruction[] = [];
-  if (!(await accountExists(vault))) {
+  if (!opts.vaultOpen && !(await accountExists(vault))) {
     ixs.push(openVaultIx(ownerKey, mintPubkey()));
   }
   ixs.push(faucetIx(ownerKey, mintPubkey(), amountMicro));
-  const opensVault = ixs.some((ix) => ix.data.subarray(0, 8).equals(Buffer.from(IX.openVault)));
   return {
     signature: null as string | null,
-    transaction: await serializeForOwner(ownerKey, ixs, opensVault ? ownerKey : payer.publicKey),
+    transaction: await serializeForOwner(ownerKey, ixs, ownerKey),
   };
 }
 
@@ -279,7 +398,7 @@ export async function faucetTopUpForOwner(address: string) {
   const vault = await readVault(address);
   const amountMicro = faucetTopUpMicro(vault);
   if (amountMicro < 1) return { amountMicro: 0 as const, vault };
-  const funded = await faucetForOwner(address, amountMicro);
+  const funded = await faucetForOwner(address, amountMicro, { vaultOpen: Boolean(vault) });
   return { amountMicro, vault, ...funded };
 }
 
@@ -305,13 +424,14 @@ export async function lockParlayOnChain(
   const keel = keelKeypair(payer);
   const feeKp = feeKeypair(payer);
   await ensureKeelCollateral(collateralMicro);
-  await ensureVault(feeKp);
+  await ensureFeeVault(feeKp);
   const takerKey = tryPubkey(takerAddress ?? "");
   if (!takerKey) throw new Error("Sign in with a Solana wallet.");
   const makerOwner = tryPubkey(makerAddress ?? "") ?? keel.publicKey;
   const accounts = partyAccounts(takerKey, makerOwner, feeKp.publicKey);
-  if (!(await accountExists(accounts.taker))) throw new Error("Deposit test USDC to open your vault first.");
-  if (!(await accountExists(accounts.maker))) throw new Error("Quotes are unavailable right now. Try again in a moment.");
+  const [takerVault, makerVault] = await readAccounts([accounts.taker, accounts.maker, accounts.fee]);
+  if (!takerVault) throw new Error("Deposit test USDC to open your vault first.");
+  if (!makerVault) throw new Error("Quotes are unavailable right now. Try again in a moment.");
   const ix = new TransactionInstruction({
     programId: vaultProgram(),
     keys: [
@@ -325,17 +445,15 @@ export async function lockParlayOnChain(
     ],
     data: Buffer.concat([Buffer.from(IX.lockParlay), u64le(stakeMicro), u64le(collateralMicro), u64le(feeMicro)]),
   });
-  if (takerKey.equals(payer.publicKey)) {
-    const signature = await send(payer, [], [ix]);
-    return { signature };
-  }
-  return { signature: null as string | null, transaction: await serializeForOwner(takerKey, [ix], payer.publicKey) };
+  houseCache.keelAt = 0;
+  await fundIfNeeded(payer, takerKey);
+  return { signature: null as string | null, transaction: await serializeForOwner(takerKey, [ix], takerKey) };
 }
 
 export async function readVault(address: string): Promise<VaultBalances | null> {
   const owner = tryPubkey(address);
   if (!owner) return null;
-  const info = await rpcRetry(() => connection().getAccountInfo(vaultPda(owner)[0], "confirmed"));
+  const info = await readAccount(vaultPda(owner)[0]);
   if (!info) return null;
   const data = Buffer.from(info.data);
   let offset = 8;
@@ -358,10 +476,24 @@ export async function confirmSignature(signature: string) {
   const conn = connection();
   const started = Date.now();
   while (Date.now() - started < 45_000) {
-    const status = await rpcRetry(() => conn.getSignatureStatuses([signature]));
-    const value = status.value[0];
-    if (value?.err) throw new Error("On-chain transaction failed.");
-    if (value?.confirmationStatus === "confirmed" || value?.confirmationStatus === "finalized") return;
+    try {
+      const status = await rpcRetry(() => conn.getSignatureStatuses([signature]));
+      const value = status.value[0];
+      if (value?.err) throw new Error("On-chain transaction failed.");
+      if (value?.confirmationStatus === "confirmed" || value?.confirmationStatus === "finalized") return;
+    } catch (error) {
+      if (!retryableRpc(error)) throw error;
+      if (RPC_URL !== PUBLIC_DEVNET) {
+        try {
+          const status = await publicDevnetConnection().getSignatureStatuses([signature]);
+          const value = status.value[0];
+          if (value?.err) throw new Error("On-chain transaction failed.");
+          if (value?.confirmationStatus === "confirmed" || value?.confirmationStatus === "finalized") return;
+        } catch (fallback) {
+          if (!retryableRpc(fallback)) throw fallback;
+        }
+      }
+    }
     await new Promise((resolve) => setTimeout(resolve, 800));
   }
   throw new Error("Timed out waiting for the wallet transaction.");
@@ -417,11 +549,12 @@ export async function cashOutForOwner(
   const payer = loadPayer();
   const keel = keelKeypair(payer);
   const feeKp = feeKeypair(payer);
-  await ensureVault(feeKp);
+  await ensureFeeVault(feeKp);
   const makerOwner = tryPubkey(makerAddress ?? "") ?? keel.publicKey;
   const accounts = partyAccounts(takerKey, makerOwner, feeKp.publicKey);
-  if (!(await accountExists(accounts.taker))) throw new Error("Deposit test USDC to open your vault first.");
-  if (!(await accountExists(accounts.maker))) throw new Error("Quotes are unavailable right now. Try again in a moment.");
+  const [takerVault, makerVault] = await readAccounts([accounts.taker, accounts.maker, accounts.fee]);
+  if (!takerVault) throw new Error("Deposit test USDC to open your vault first.");
+  if (!makerVault) throw new Error("Quotes are unavailable right now. Try again in a moment.");
   const ix = new TransactionInstruction({
     programId: vaultProgram(),
     keys: [
@@ -436,10 +569,9 @@ export async function cashOutForOwner(
     ],
     data: Buffer.concat([Buffer.from(IX.cashOut), u64le(stakeMicro), u64le(payoutMicro), u64le(bidMicro)]),
   });
-  if (takerKey.equals(payer.publicKey)) {
-    return { signature: await send(payer, [], [ix]) };
-  }
-  return { signature: null as string | null, transaction: await serializeForOwner(takerKey, [ix], payer.publicKey) };
+  houseCache.keelAt = 0;
+  await fundIfNeeded(payer, takerKey);
+  return { signature: null as string | null, transaction: await serializeForOwner(takerKey, [ix], takerKey) };
 }
 
 export async function settleOnChain(

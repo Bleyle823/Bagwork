@@ -37,6 +37,14 @@ export async function POST(request: Request) {
     const opened = await createQuoteRequest(session.accountId, picksFromBody(body), Number(body.stakeUsd));
     let quotes = await waitForMakerQuotes(opened.request.id, 1_000);
     if (quotes.length === 0) quotes = await fillKeelQuote(opened.request.id);
+    const best = quotes[0];
+    if (best) {
+      const { chainStatus, prepareHouse } = await import("@/lib/chain");
+      if (chainStatus().ready) {
+        const collateral = Math.max(0, Number(best.payoutMicro) - opened.userCostMicro);
+        await prepareHouse(collateral, session.address);
+      }
+    }
     return NextResponse.json({
       quotes,
       feeMicro: opened.feeMicro,

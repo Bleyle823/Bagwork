@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { hasInjectedSigner } from "./send-chain";
 
 export type WalletPrompt = "sign-in" | "lock";
 
@@ -15,6 +14,15 @@ let waiters: Waiter[] = [];
 const listeners = new Set<(ready: boolean) => void>();
 let lockDepth = 0;
 let walletModalOpen = false;
+let pauseSync = false;
+
+export function pauseSessionSync(paused: boolean) {
+  pauseSync = paused;
+}
+
+export function sessionSyncPaused() {
+  return pauseSync;
+}
 
 function notifySigner(ready: boolean) {
   signerReady = ready;
@@ -109,13 +117,13 @@ async function waitForSession() {
 }
 
 export async function ensureWalletSigner() {
-  if (!signerReady && !hasInjectedSigner()) {
+  if (!signerReady) {
     await openFn?.("lock");
     if (!signerReady) {
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => {
           waiters = waiters.filter((waiter) => waiter !== current);
-          reject(new Error("Connect with Reown (Google or Phantom) to lock this bet."));
+          reject(new Error("Connect with Reown (Google, email, Solflare, or Phantom) to lock this bet."));
         }, 90_000);
         const current: Waiter = {
           resolve() {

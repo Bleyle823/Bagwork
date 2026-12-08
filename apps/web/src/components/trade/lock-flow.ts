@@ -15,13 +15,13 @@ export async function placeAndLock<T extends { transaction?: string; signature?:
       await ensureWalletSigner();
       await opts.refreshQuote?.();
     }
-    opts.onStatus("Approve the lock in Reown or your wallet.");
+    opts.onStatus("Preparing the lock…");
     const placed = await opts.submit();
     if (placed.transaction) {
+      opts.onStatus("Approve the lock in Reown or your wallet.");
       const signature = await opts.sendTx(placed.transaction);
       return opts.confirm(signature, placed);
     }
-    if (!placed.signature) throw new Error("Approve the lock in Reown or your wallet.");
-    return placed;
+    throw new Error("Approve the lock in Reown or your wallet.");
   });
 }

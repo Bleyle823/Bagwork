@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAppKit, useAppKitAccount, useAppKitState, useDisconnect } from "@reown/appkit/react";
+import { useAppKit, useAppKitAccount, useAppKitProvider, useAppKitState, useDisconnect } from "@reown/appkit/react";
+import type { Provider } from "@reown/appkit-adapter-solana/react";
 import { postJson } from "@/lib/post";
 import { notifySessionUpdated } from "@/lib/session-sync";
 import {
@@ -10,30 +11,17 @@ import {
   bindWalletLogin,
   failWalletWait,
   setWalletModalOpen,
+  sessionSyncPaused,
   walletHasSigner,
   type WalletPrompt,
 } from "./appkit-bus";
-import { useSendTx } from "./send-chain";
+import { hasAppKitSigner } from "./appkit-send";
+import { injectedSignerAddress, pickSolanaAddress, useSendTx } from "./send-chain";
 
 type IdentityPayload = { provider: "wallet" | "google" | "email"; subject: string; email?: string };
 
 /** Survives router.refresh / RSC reload — avoids session-sync loops. */
 const syncedWallets = new Set<string>();
-
-function solanaAddress(value: string | undefined) {
-  if (!value) return undefined;
-  const raw = value.includes(":") ? (value.split(":").pop() ?? value) : value;
-  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(raw) ? raw : undefined;
-}
-
-function pickSolanaAddress(account: {
-  address?: string;
-  caipAddress?: string;
-  allAccounts?: { address?: string; caipAddress?: string; namespace?: string }[];
-}) {
-  const fromList = account.allAccounts?.find((item) => item.namespace === "solana" || Boolean(solanaAddress(item.address) || solanaAddress(item.caipAddress)));
-  return solanaAddress(account.address) ?? solanaAddress(account.caipAddress) ?? solanaAddress(fromList?.address) ?? solanaAddress(fromList?.caipAddress);
-}
 
 function displayNameFromEmail(email: string | undefined) {
   const local = email?.split("@")[0]?.replace(/[^A-Za-z0-9 _.']/g, "") ?? "";
@@ -128,6 +116,7 @@ function AppKitLoginActive() {
   const { open: modalOpen, connectingWallet } = useAppKitState();
   const { disconnect } = useDisconnect();
   const account = useAppKitAccount({ namespace: "solana" });
+  const { walletProvider } = useAppKitProvider<Provider>("solana");
   const { isConnected, embeddedWalletInfo } = account;
   const sendTx = useSendTx();
   const sendRef = useRef(sendTx);
@@ -141,12 +130,13 @@ function AppKitLoginActive() {
   const sawModal = useRef(false);
   const funded = useRef<string | null>(null);
   const wallet = pickSolanaAddress(account);
+  const signerReady = hasAppKitSigner(walletProvider) || Boolean(wallet && injectedSignerAddress() === wallet);
 
   const openWallet = useCallback(
     async (reason: WalletPrompt = "sign-in") => {
       if (reason === "lock") {
         setError(null);
-        setHint("Connect with Google or Phantom in Reown to lock this bet.");
+        setHint("Connect with Google, email, Solflare, or Phantom in Reown to lock this bet.");
       }
       if (walletHasSigner()) {
         return;
@@ -159,7 +149,7 @@ function AppKitLoginActive() {
         } catch (caught) {
           const text = caught instanceof Error ? caught.message : "";
           if (/previous request|Connection declined/i.test(text)) {
-            setError("Phantom already has a prompt open. Approve it or close it, then click Sign in again.");
+            setError("Your wallet already has a prompt open. Approve it or close it, then click Sign in again.");
           } else if (text) {
             setError(text);
           }
@@ -198,7 +188,7 @@ function AppKitLoginActive() {
         setHint(null);
         return;
       }
-      failWalletWait("Connect with Reown (Google or Phantom) to lock this bet.");
+      failWalletWait("Connect with Reown (Google, email, Solflare, or Phantom) to lock this bet.");
     }, 5_000);
     return () => window.clearTimeout(timer);
   }, [connectingWallet, modalOpen]);
@@ -215,7 +205,7 @@ function AppKitLoginActive() {
   }, []);
 
   useEffect(() => {
-    if (!wallet) return;
+    if (sessionSyncPaused() || !wallet || !signerReady) return;
     if (posting.current) return;
     if (syncedWallets.has(wallet) && funded.current === wallet) return;
     posting.current = true;
@@ -225,9 +215,11 @@ function AppKitLoginActive() {
     const displayName = displayNameFromEmail(embeddedWalletInfo?.user?.email ?? undefined);
     void (async () => {
       try {
+        if (sessionSyncPaused()) return;
         let current = await fetch("/api/session")
           .then((response) => response.json())
           .catch(() => null);
+        if (sessionSyncPaused()) return;
         if (current?.session?.address === address) {
           if (!current.session.email && identities.some((item) => item.email)) {
             await postJson("/api/session", { address, displayName, identities }).catch(() => undefined);
@@ -237,6 +229,7 @@ function AppKitLoginActive() {
           notifySessionUpdated();
           return;
         }
+        if (sessionSyncPaused()) return;
         const response = await postJson("/api/session", { address, displayName, identities });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error ?? "Could not sign in.");
@@ -260,22 +253,23 @@ function AppKitLoginActive() {
         notifySessionUpdated();
       } catch (caught) {
         const text = caught instanceof Error ? caught.message : "Could not sign in.";
-        setError(/previous request|Connection declined/i.test(text) ? "Phantom already has a prompt open. Approve it or close it, then try again." : text);
+        setError(/previous request|Connection declined/i.test(text) ? "Your wallet already has a prompt open. Approve it or close it, then try again." : text);
       } finally {
         posting.current = false;
         setSyncing(false);
       }
     })();
-  }, [embeddedWalletInfo, isConnected, wallet]);
+  }, [embeddedWalletInfo, isConnected, signerReady, wallet]);
 
+  const preparing = Boolean(wallet) && !signerReady;
   const button = (
     <button
       type="button"
       className="relative z-40 rounded-full bg-[#272727] px-4 py-1.5 text-sm disabled:opacity-60"
-      disabled={syncing}
+      disabled={syncing || preparing}
       onClick={() => void openWallet()}
     >
-      {syncing ? "Signing in…" : "Sign in"}
+      {syncing ? "Signing in…" : preparing ? "Setting up wallet…" : "Sign in"}
     </button>
   );
 

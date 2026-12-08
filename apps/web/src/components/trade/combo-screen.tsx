@@ -15,6 +15,7 @@ import { requestQuotes } from "@/lib/quotes";
 import type { QuestionView } from "@/lib/types";
 import { DemoStrip } from "./demo-strip";
 import { useSendTx } from "./send-chain";
+import { notifySessionUpdated } from "@/lib/session-sync";
 
 const LEAGUES = ["NBA", "NFL", "Premier League", "DFB-Pokal", "La Liga", "Bundesliga", "Ligue 1"];
 const RAIL = ["All", "Kalshi", "Polymarket", "15 min", "Sports", ...LEAGUES, "Other", "Esports", "Crypto", "Finance"];
@@ -212,6 +213,7 @@ export function ComboScreen({
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [quoting, setQuoting] = useState(false);
+  const preparedLock = useRef<{ key: string; ready: string | null; pending: Promise<string | null> } | null>(null);
 
   useEffect(() => {
     const start = window.setTimeout(() => setNow(Date.now()), 0);
@@ -274,6 +276,36 @@ export function ComboScreen({
     };
   }, [canQuote, combo.legs, legKey, quoteTick, stake]);
 
+  useEffect(() => {
+    const best = quotes[0];
+    if (!canQuote || !requestId || !best) {
+      preparedLock.current = null;
+      return;
+    }
+    const key = `${requestId}:${stake}:${legKey}`;
+    const controller = new AbortController();
+    const pending = fetch("/api/combos/accept", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        legs: combo.legs.map((leg) => ({ outcomeId: leg.outcomeId, side: leg.side })),
+        stakeUsd: stake,
+        maker: best.maker,
+        requestId,
+      }),
+    })
+      .then((response) => response.json())
+      .then((body) => {
+        const transaction = typeof body?.transaction === "string" ? body.transaction : null;
+        if (!controller.signal.aborted && preparedLock.current?.key === key) preparedLock.current.ready = transaction;
+        return transaction;
+      })
+      .catch(() => null);
+    preparedLock.current = { key, ready: null, pending };
+    return () => controller.abort();
+  }, [canQuote, combo.legs, legKey, quotes, requestId, stake]);
+
   const visible = useMemo(
     () => questions.filter((question) => matches(question, filter, query.trim()) && comboWindowOpen(question.closesAt, now)),
     [filter, query, questions, now],
@@ -329,8 +361,29 @@ export function ComboScreen({
       maker: best.maker,
       requestId,
     };
+    const readyKey = `${requestId}:${stake}:${legKey}`;
+    const slot = preparedLock.current?.key === readyKey ? preparedLock.current : null;
+    if (!slot?.ready) setMessage("Preparing the lock…");
+    const ready = slot?.ready ?? (slot ? await slot.pending : null);
     try {
-      setMessage("Approve the lock in Reown or your wallet.");
+      if (ready) {
+        setMessage("Approve the lock in Reown or your wallet.");
+        const signature = await sendTx(ready);
+        preparedLock.current = null;
+        setLockSig(signature);
+        const confirm = await fetch("/api/combos/confirm", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...payload, signature, requestId: payload.requestId }),
+        });
+        const confirmed = await confirm.json();
+        if (!confirm.ok) throw new Error(confirmed.error ?? "Lock landed but Bagwork could not record the combo.");
+        setMessage(`Combo locked with ${payload.maker}. Pays ${formatUsd(Number(confirmed.payoutMicro ?? 0))} if every leg wins.`);
+        combo.clear();
+        notifySessionUpdated();
+        router.refresh();
+        return;
+      }
       const result = await placeAndLock({
         canSign,
         signedIn,
@@ -373,6 +426,7 @@ export function ComboScreen({
       });
       setMessage(`Combo locked with ${payload.maker}. Pays ${formatUsd(Number(result.payoutMicro ?? 0))} if every leg wins.`);
       combo.clear();
+      notifySessionUpdated();
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not place the combo.");

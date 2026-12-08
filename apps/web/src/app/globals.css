@@ -60,10 +60,6 @@ dialog::backdrop {
   overflow: hidden;
 }
 
-html {
-  overflow-x: clip;
-}
-
 .iso-plane {
   transform: rotateX(56deg) rotateZ(-34deg);
   transform-style: preserve-3d;

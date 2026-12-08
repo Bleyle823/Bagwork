@@ -44,7 +44,8 @@ function poolOptions(raw: string) {
   const mode = url.searchParams.get("sslmode");
   url.searchParams.delete("sslmode");
   url.searchParams.delete("channel_binding");
-  const ssl = !local && mode !== "disable" ? { rejectUnauthorized: true } : undefined;
+  const hosted = host.endsWith(".supabase.com") || host.endsWith(".pooler.supabase.com");
+  const ssl = !local && mode !== "disable" ? { rejectUnauthorized: !hosted } : undefined;
   return { connectionString: url.toString(), max: 5, connectionTimeoutMillis: 8_000, ssl };
 }
 
@@ -191,6 +192,7 @@ async function bootstrap() {
     await applySqlFile(client, "004_maker.sql");
     await applySqlFile(client, "005_account_identities.sql");
     await applySqlFile(client, "006_substreams_chain.sql");
+    await applySqlFile(client, "008_account_chain.sql");
     await applySqlFile(client, "007_drop_goldsky_schema.sql");
     await ensureHouse(client);
     rfqReady = true;
@@ -222,6 +224,24 @@ async function ensureRfq() {
 let indexerReady = false;
 
 let identitiesReady = false;
+
+let chainAccountReady = false;
+
+async function ensureAccountChain() {
+  if (chainAccountReady) return;
+  try {
+    await pool.query(`SELECT 1 FROM account_chain_locks LIMIT 0`);
+    chainAccountReady = true;
+  } catch {
+    const client = await pool.connect();
+    try {
+      await applySqlFile(client, "008_account_chain.sql");
+      chainAccountReady = true;
+    } finally {
+      client.release();
+    }
+  }
+}
 
 async function ensureAccountIdentities() {
   if (identitiesReady) return;
@@ -263,6 +283,7 @@ export async function ready() {
     await ensureRfq();
     await ensureIndexer();
     await ensureAccountIdentities();
+    await ensureAccountChain();
     return;
   }
   const local = remotePool ? null : book();
@@ -285,6 +306,7 @@ export async function ready() {
   }
   await ensureRfq();
   await ensureIndexer();
+  await ensureAccountChain();
 }
 
 async function ensureHouse(client: PoolClient) {
@@ -1352,7 +1374,7 @@ export async function fillKeelQuote(requestId: string) {
   for (const [index, maker] of quoted.quotes.entries()) {
     await pool.query(
       `INSERT INTO quotes (id, request_id, maker_name, payout_odds, user_cost_micro, payout_micro, book_seq, status, expires_at, maker_address)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'pending', now() + interval '15 seconds',$8)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'pending', now() + interval '90 seconds',$8)`,
       [randomUUID(), requestId, maker.maker, maker.multiplier, maker.userCostMicro, maker.payoutMicro, index + 1, makerAddress],
     );
   }
@@ -1404,6 +1426,7 @@ export async function commitQuoteRequest(
       chosen.maker_address ? String(chosen.maker_address) : undefined,
     );
     if (lockedOnChain.transaction) {
+      await pool.query(`UPDATE quotes SET expires_at = now() + interval '90 seconds' WHERE id = $1`, [input.quoteId]);
       return {
         needsSignature: true,
         transaction: lockedOnChain.transaction,
@@ -1475,26 +1498,16 @@ export async function previewCombo(picks: LegPick[], stakeUsd: number) {
 }
 
 async function postedQuote(accountId: string, maker: string, requestId?: string) {
-  if (requestId) {
-    const row = await pool.query(
-      `SELECT q.*, r.bet_micro, r.fee_micro, r.user_cost_micro, r.legs, r.account_id
-       FROM quotes q JOIN quote_requests r ON r.id = q.request_id
-       WHERE q.request_id = $1 AND r.account_id = $2 AND q.expires_at > now()
-       ORDER BY CASE WHEN q.maker_name = $3 THEN 0 ELSE 1 END, q.payout_micro DESC
-       LIMIT 1`,
-      [requestId, accountId, maker],
-    );
-    if (row.rows[0]) return row.rows[0];
-  }
-  const latest = await pool.query(
-    `SELECT q.*, r.bet_micro, r.fee_micro, r.user_cost_micro, r.legs, r.account_id
+  if (!requestId) return null;
+  const row = await pool.query(
+    `SELECT q.*, r.bet_micro, r.fee_micro, r.legs, r.account_id
      FROM quotes q JOIN quote_requests r ON r.id = q.request_id
-     WHERE r.account_id = $1 AND q.expires_at > now() AND r.status IN ('open', 'quoted')
-     ORDER BY CASE WHEN q.maker_name = $2 THEN 0 ELSE 1 END, q.created_at DESC
+     WHERE q.request_id = $1 AND r.account_id = $2 AND q.expires_at > now() AND q.status = 'pending'
+     ORDER BY CASE WHEN q.maker_name = $3 THEN 0 ELSE 1 END, q.payout_micro DESC
      LIMIT 1`,
-    [accountId, maker],
+    [requestId, accountId, maker],
   );
-  return latest.rows[0] ?? null;
+  return row.rows[0] ?? null;
 }
 
 async function writeAcceptedCombo(
@@ -1506,24 +1519,20 @@ async function writeAcceptedCombo(
   alreadyLocked: boolean,
   requestId?: string,
 ) {
-  const stake = dollarsToMicro(stakeUsd);
   const posted = await postedQuote(accountId, maker, requestId);
-  const legs = posted?.legs ? (posted.legs as QuoteLeg[]) : await legsFromIds(picks);
-  const quoted = posted
-    ? {
-        maker: String(posted.maker_name),
-        payoutMicro: Number(posted.payout_micro),
-        multiplier: Number(posted.payout_odds),
-        userCostMicro: Number(posted.user_cost_micro),
-      }
-    : quoteCombo(legs, stake).quotes.find((quote) => quote.maker === maker) ?? quoteCombo(legs, stake).quotes[0];
-  if (!quoted) throw new Error("No quote available. Try again in a moment.");
-  const fee = takerFee(stake);
-  const userCost = "userCostMicro" in quoted ? Number(quoted.userCostMicro) : stake - fee;
+  if (!posted) throw new Error("That quote expired. Ask for a new one.");
+  const stake = Number(posted.bet_micro);
+  const requested = dollarsToMicro(stakeUsd);
+  if (!Number.isFinite(requested) || Math.abs(requested - stake) > 10_000) {
+    throw new Error("That quote is for a different stake. Ask for a new one.");
+  }
+  const legs = posted.legs as QuoteLeg[];
+  const fee = Number(posted.fee_micro);
+  const userCost = Number(posted.user_cost_micro);
   const pick = {
-    maker: quoted.maker,
-    payoutMicro: quoted.payoutMicro,
-    multiplier: quoted.multiplier,
+    maker: String(posted.maker_name),
+    payoutMicro: Number(posted.payout_micro),
+    multiplier: Number(posted.payout_odds),
   };
   if (!signature) throw new Error("Sign the lock in your wallet.");
   if (!alreadyLocked) throw new Error("Sign the lock in your wallet.");
@@ -1534,25 +1543,16 @@ async function writeAcceptedCombo(
   const makerAddress = posted?.maker_address ? String(posted.maker_address) : keelKeypair().publicKey.toBase58();
   return withTx(async (client) => {
     await client.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
+    const seen = await client.query(`SELECT id FROM combo_positions WHERE lock_signature = $1`, [signature]);
+    if (seen.rows[0]) throw new Error("That lock is already recorded.");
+    const savedRequest = String(posted.request_id);
+    const quoteId = String(posted.id);
+    const fresh = await client.query(`SELECT status FROM quotes WHERE id = $1 FOR UPDATE`, [quoteId]);
+    if (fresh.rows[0]?.status !== "pending") throw new Error("That quote is already filled.");
     await client.query(`UPDATE accounts SET cash_micro = $2 WHERE id = $1`, [accountId, vault.free]);
     const id = randomUUID();
-    const savedRequest = requestId ?? posted?.request_id ?? randomUUID();
-    const quoteId = posted?.id ?? randomUUID();
-    if (!posted) {
-      await client.query(
-        `INSERT INTO quote_requests (id, account_id, version, book_seq, status, bet_micro, fee_micro, user_cost_micro, expires_at, legs)
-         VALUES ($1,$2,1,1,'committed',$3,$4,$5, now() + interval '90 seconds',$6::jsonb)`,
-        [savedRequest, accountId, stake, fee, userCost, JSON.stringify(legs)],
-      );
-      await client.query(
-        `INSERT INTO quotes (id, request_id, maker_name, payout_odds, user_cost_micro, payout_micro, book_seq, status, expires_at, maker_address)
-         VALUES ($1,$2,$3,$4,$5,$6,1,'executed', now() + interval '15 seconds',$7)`,
-        [quoteId, savedRequest, pick.maker, pick.multiplier, userCost, pick.payoutMicro, makerAddress],
-      );
-    } else {
-      await client.query(`UPDATE quote_requests SET status = 'committed' WHERE id = $1`, [savedRequest]);
-      await client.query(`UPDATE quotes SET status = 'executed' WHERE id = $1`, [quoteId]);
-    }
+    await client.query(`UPDATE quote_requests SET status = 'committed' WHERE id = $1`, [savedRequest]);
+    await client.query(`UPDATE quotes SET status = 'executed' WHERE id = $1`, [quoteId]);
     await client.query(
       `INSERT INTO combo_positions (id, account_id, stake_micro, payout_micro, fee_micro, multiplier, status, legs, maker_name, request_id, quote_id, user_cost_micro, lock_signature, maker_address)
        VALUES ($1,$2,$3,$4,$5,$6,'executed',$7::jsonb,$8,$9,$10,$11,$12,$13)`,
@@ -1598,6 +1598,11 @@ export async function acceptCombo(
   const posted = await postedQuote(accountId, maker, requestId);
   if (!posted) throw new Error("No quote in time. Try again in a moment.");
   if (new Date(posted.expires_at).getTime() < Date.now()) throw new Error("That quote expired. Ask for a new one.");
+  const stake = Number(posted.bet_micro);
+  const requested = dollarsToMicro(stakeUsd);
+  if (!Number.isFinite(requested) || Math.abs(requested - stake) > 10_000) {
+    throw new Error("That quote is for a different stake. Ask for a new one.");
+  }
   const userCost = Number(posted.user_cost_micro);
   const fee = Number(posted.fee_micro);
   const mmRisk = Number(posted.payout_micro) - userCost;
@@ -1611,28 +1616,18 @@ export async function acceptCombo(
     address,
     posted.maker_address ? String(posted.maker_address) : undefined,
   );
-  if (lockedOnChain.transaction) {
-    return {
-      needsSignature: true,
-      transaction: lockedOnChain.transaction,
-      payoutMicro: Number(posted.payout_micro),
-      feeMicro: Number(posted.fee_micro),
-      userCostMicro: userCost,
-      multiplier: Number(posted.payout_odds),
-      maker: String(posted.maker_name),
-      requestId: String(posted.request_id),
-    };
-  }
-  if (!lockedOnChain.signature) throw new Error("Sign the lock in your wallet.");
-  return writeAcceptedCombo(
-    accountId,
-    picks,
-    stakeUsd,
-    String(posted.maker_name),
-    lockedOnChain.signature,
-    true,
-    String(posted.request_id),
-  );
+  if (!lockedOnChain.transaction) throw new Error("Sign the lock in your wallet.");
+  await pool.query(`UPDATE quotes SET expires_at = now() + interval '90 seconds' WHERE id = $1`, [posted.id]);
+  return {
+    needsSignature: true,
+    transaction: lockedOnChain.transaction,
+    payoutMicro: Number(posted.payout_micro),
+    feeMicro: Number(posted.fee_micro),
+    userCostMicro: userCost,
+    multiplier: Number(posted.payout_odds),
+    maker: String(posted.maker_name),
+    requestId: String(posted.request_id),
+  };
 }
 
 export async function confirmCombo(
@@ -1708,11 +1703,8 @@ export async function cashOut(accountId: string, comboId: string) {
     String(row.address),
     row.maker_address ? String(row.maker_address) : undefined,
   );
-  if (prepared.transaction) {
-    return { needsSignature: true, transaction: prepared.transaction, bidMicro: bid };
-  }
-  if (!prepared.signature) throw new Error("Sign the cash-out in your wallet.");
-  return closeCashedOut(accountId, comboId, prepared.signature, bid);
+  if (!prepared.transaction) throw new Error("Sign the cash-out in your wallet.");
+  return { needsSignature: true, transaction: prepared.transaction, bidMicro: bid };
 }
 
 export async function confirmCashOut(accountId: string, comboId: string, signature: string) {
@@ -1764,6 +1756,9 @@ export async function portfolio(accountId: string): Promise<{
     `SELECT * FROM combo_positions WHERE account_id = $1 ORDER BY created_at DESC LIMIT 30`,
     [accountId],
   );
+  const indexed = await chainLocksFor(accountId);
+  const indexedSignatures = new Set(indexed.filter((row) => row.in_book).map((row) => row.signature));
+  const chainOnly = indexed.filter((row) => !row.in_book);
   return {
     positions: positions.rows.map((row) => ({
       outcomeId: row.outcome_id,
@@ -1796,20 +1791,90 @@ export async function portfolio(accountId: string): Promise<{
       expiresAt: new Date(row.expires_at).toISOString(),
       legs: row.legs,
     })),
-    combos: combos.rows.map((row) => ({
-      id: row.id,
-      stakeMicro: Number(row.stake_micro),
-      payoutMicro: Number(row.payout_micro),
-      feeMicro: Number(row.fee_micro),
-      multiplier: Number(row.multiplier),
-      status: row.status,
-      makerName: row.maker_name,
-      createdAt: new Date(row.created_at).toISOString(),
-      lockSignature: row.lock_signature ?? null,
-      settleSignature: row.settle_signature ?? null,
-      legs: row.legs,
-    })),
+    combos: [
+      ...combos.rows.map((row) => ({
+        id: row.id,
+        stakeMicro: Number(row.stake_micro),
+        payoutMicro: Number(row.payout_micro),
+        feeMicro: Number(row.fee_micro),
+        multiplier: Number(row.multiplier),
+        status: row.status,
+        makerName: row.maker_name,
+        createdAt: new Date(row.created_at).toISOString(),
+        lockSignature: row.lock_signature ?? null,
+        settleSignature: row.settle_signature ?? null,
+        onChain: indexedSignatures.has(String(row.lock_signature ?? "")),
+        legs: row.legs,
+      })),
+      ...chainOnly.map((row) => ({
+        id: `chain-${row.signature}`,
+        stakeMicro: Number(row.bet_micro),
+        payoutMicro: Number(row.payout_micro),
+        feeMicro: Number(row.fee_micro),
+        multiplier: 0,
+        status: "executed",
+        makerName: "Vault",
+        createdAt: new Date().toISOString(),
+        lockSignature: row.signature,
+        settleSignature: null,
+        onChain: true,
+        legs: [],
+      })),
+    ],
   };
+}
+
+async function chainLocksFor(accountId: string) {
+  try {
+    const result = await pool.query(
+      `SELECT signature, slot, bet_micro, payout_micro, fee_micro, in_book
+       FROM account_chain_locks
+       WHERE account_id = $1`,
+      [accountId],
+    );
+    return result.rows as {
+      signature: string;
+      slot: string | number;
+      bet_micro: string | number;
+      payout_micro: string | number;
+      fee_micro: string | number;
+      in_book: boolean;
+    }[];
+  } catch {
+    return [];
+  }
+}
+
+export async function accountChainSummary(accountId: string) {
+  await ready();
+  try {
+    const [locks, outs, stats] = await Promise.all([
+      pool.query(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE in_book)::int AS booked
+         FROM account_chain_locks WHERE account_id = $1`,
+        [accountId],
+      ),
+      pool.query(`SELECT count(*)::int AS n FROM account_chain_cash_outs WHERE account_id = $1`, [accountId]),
+      pool.query(
+        `SELECT volume_micro, fees_paid_micro, realized_pnl_micro, trade_count, last_slot
+         FROM account_chain_stats WHERE account_id = $1`,
+        [accountId],
+      ),
+    ]);
+    const stat = stats.rows[0];
+    return {
+      locks: Number(locks.rows[0]?.n ?? 0),
+      booked: Number(locks.rows[0]?.booked ?? 0),
+      cashOuts: Number(outs.rows[0]?.n ?? 0),
+      volumeMicro: Number(stat?.volume_micro ?? 0),
+      feesMicro: Number(stat?.fees_paid_micro ?? 0),
+      realizedPnlMicro: Number(stat?.realized_pnl_micro ?? 0),
+      tradeCount: Number(stat?.trade_count ?? 0),
+      lastSlot: stat?.last_slot == null ? null : Number(stat.last_slot),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function settleOpenCombos() {

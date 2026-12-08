@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { chainStatus, readVault } from "@/lib/chain";
-import { pool, ready } from "@/lib/db";
+import { accountChainSummary, pool, ready } from "@/lib/db";
 import { HOUSE_ID } from "@/lib/catalog";
 import { readSession } from "@/lib/session";
 
@@ -18,6 +18,7 @@ export async function GET() {
   const house = await pool.query(`SELECT cash_micro FROM accounts WHERE id = $1`, [HOUSE_ID]);
   const vault = await readVault(String(cash.rows[0]?.address ?? "")).catch(() => null);
   const chain = chainStatus();
+  const indexed = await accountChainSummary(session.accountId).catch(() => null);
   const free = vault?.free ?? (chain.ready ? 0 : Number(cash.rows[0]?.cash_micro ?? 0));
   const lockedMicro = vault?.locked ?? Number(locked.rows[0]?.locked ?? 0);
   const gross = vault?.gross ?? free + lockedMicro;
@@ -31,6 +32,18 @@ export async function GET() {
       program: chain.program,
       mode: chain.mode,
       publicRpc: chain.publicRpc,
+      indexed: indexed
+        ? {
+            locks: indexed.locks,
+            booked: indexed.booked,
+            cash_outs: indexed.cashOuts,
+            volume: indexed.volumeMicro / 1_000_000,
+            fees: indexed.feesMicro / 1_000_000,
+            realized_pnl: indexed.realizedPnlMicro / 1_000_000,
+            trades: indexed.tradeCount,
+            last_slot: indexed.lastSlot,
+          }
+        : null,
     },
   });
 }

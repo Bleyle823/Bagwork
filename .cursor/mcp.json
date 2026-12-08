@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "goldsky": {
+      "url": "https://docs.goldsky.com/mcp"
+    },
+    "solana-mcp": {
+      "command": "node",
+      "args": ["scripts/solana-mcp.mjs"]
+    }
+  }
+}

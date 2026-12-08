@@ -6,12 +6,19 @@ export const HOUSE_ID = "00000000-0000-4000-8000-0000000000a1";
 
 export function openPool() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is missing");
+  const url = new URL(process.env.DATABASE_URL);
+  const host = url.hostname;
+  const mode = url.searchParams.get("sslmode");
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("channel_binding");
+  const hosted = host.endsWith(".supabase.com") || host.endsWith(".pooler.supabase.com");
   const pool = new pg.Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: url.toString(),
     max: 6,
     idleTimeoutMillis: 20_000,
     connectionTimeoutMillis: 8_000,
     allowExitOnIdle: false,
+    ssl: mode === "disable" ? undefined : { rejectUnauthorized: !hosted },
   });
   pool.on("error", (error) => {
     console.error(JSON.stringify({ at: new Date().toISOString(), kind: "pg", message: error.message }));

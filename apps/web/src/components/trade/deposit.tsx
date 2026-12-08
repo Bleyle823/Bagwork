@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { explorerTx } from "@/lib/explorer";
 import { useSendTx } from "./send-chain";
+import { notifySessionUpdated } from "@/lib/session-sync";
 
 const CHAINS = [
   { title: "USDC on Solana devnet", detail: "Bagwork test USDC. Not Circle USDC and not a mainnet deposit.", address: "devnet faucet" },
@@ -53,8 +54,9 @@ export function DepositDialog({ open, onClose }: { open: boolean; onClose: () =>
         setMessage(href ? "Test USDC minted to your vault." : "Test USDC added to your vault.");
         setExplorer(href);
       } else {
-      setMessage("Test USDC added to your vault.");
+        setMessage("Test USDC added to your vault.");
       }
+      notifySessionUpdated();
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Faucet failed.");

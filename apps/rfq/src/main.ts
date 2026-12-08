@@ -66,7 +66,15 @@ async function main() {
     console.warn("keel is on public api.devnet.solana.com — set SOLANA_RPC_URL to Helius/OrbitFlare before the demo");
   }
   void payer;
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+  const url = new URL(process.env.DATABASE_URL);
+  const hosted = url.hostname.endsWith(".supabase.com") || url.hostname.endsWith(".pooler.supabase.com");
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("channel_binding");
+  const pool = new pg.Pool({
+    connectionString: url.toString(),
+    max: 2,
+    ssl: { rejectUnauthorized: !hosted },
+  });
   for (;;) {
     try {
       await quoteOpen(pool);

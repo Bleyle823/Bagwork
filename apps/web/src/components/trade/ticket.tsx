@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatAmerican, formatAsk, formatUsd } from "@/lib/money";
 import { requestQuotes } from "@/lib/quotes";
@@ -12,6 +12,7 @@ import { useCombo } from "./state";
 import { useWalletSigner } from "./appkit-bus";
 import { placeAndLock } from "./lock-flow";
 import { useSendTx } from "./send-chain";
+import { notifySessionUpdated } from "@/lib/session-sync";
 
 function complement(tenths: number) {
   return Math.min(999, Math.max(1, 1000 - tenths));
@@ -57,6 +58,7 @@ export function Ticket({
     requestId?: string;
   } | null>(null);
   const [lockSig, setLockSig] = useState<string | null>(null);
+  const preparedLock = useRef<{ key: string; ready: string | null; pending: Promise<string | null> } | null>(null);
 
   const outcome = question.outcomes.find((item) => item.id === outcomeId) ?? question.outcomes[0];
   const namedYesNo = question.outcomes.length === 2 && question.outcomes.every((item) => /^(yes|no)$/i.test(item.name));
@@ -107,6 +109,38 @@ export function Ticket({
     };
   }, [dollars, outcome.id, legSide]);
 
+  useEffect(() => {
+    if (mode !== "market" || !signedIn || !quote?.requestId || !Number.isFinite(dollars) || dollars < 1) {
+      preparedLock.current = null;
+      return;
+    }
+    const key = `${quote.requestId}:${dollars}:${legSide}:${side}:${pole}`;
+    const controller = new AbortController();
+    const pending = fetch("/api/orders", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        outcomeId: outcome.id,
+        side,
+        pole,
+        mode: "market",
+        amountUsd: dollars,
+        maker: quote.maker,
+        requestId: quote.requestId,
+      }),
+    })
+      .then((response) => response.json())
+      .then((body) => {
+        const transaction = typeof body?.transaction === "string" ? body.transaction : null;
+        if (!controller.signal.aborted && preparedLock.current?.key === key) preparedLock.current.ready = transaction;
+        return transaction;
+      })
+      .catch(() => null);
+    preparedLock.current = { key, ready: null, pending };
+    return () => controller.abort();
+  }, [dollars, legSide, mode, outcome.id, pole, quote?.maker, quote?.requestId, side, signedIn]);
+
   function addLeg() {
     const leg = slipFromQuestion(question, outcome, pole);
     const problem = comboConflict(combo.legs, leg);
@@ -119,19 +153,36 @@ export function Ticket({
   }
 
   async function addCash(value: number) {
-    const response = await fetch("/api/deposit", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ amountUsd: value }),
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setMessage(body.error);
-      return;
+    setPending(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/deposit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ amountUsd: value }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not mint test USDC.");
+      if (body.transaction) {
+        setMessage("Sign the faucet in your wallet. Test USDC mints to your vault.");
+        const signature = await sendTx(body.transaction);
+        const confirm = await fetch("/api/deposit/confirm", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ signature }),
+        });
+        const confirmed = await confirm.json().catch(() => ({}));
+        if (!confirm.ok) throw new Error(confirmed.error ?? "Test USDC minted but Bagwork could not record it.");
+      }
+      setDeposit(false);
+      setMessage("Test USDC added.");
+      notifySessionUpdated();
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not mint test USDC.");
+    } finally {
+      setPending(false);
     }
-    setDeposit(false);
-    setMessage("Test USDC added.");
-    router.refresh();
   }
 
   async function place() {
@@ -141,7 +192,6 @@ export function Ticket({
     }
     if (!quote || !Number.isFinite(dollars) || dollars < 1) return;
     setPending(true);
-    setMessage(null);
     const payload = {
       outcomeId: outcome.id,
       side,
@@ -151,8 +201,34 @@ export function Ticket({
       maker: quote.maker,
       requestId: quote.requestId,
     };
+    const readyKey = `${quote.requestId}:${dollars}:${legSide}:${side}:${pole}`;
+    const slot = preparedLock.current?.key === readyKey ? preparedLock.current : null;
+    if (!slot?.ready) setMessage("Preparing the lock…");
+    const ready = slot?.ready ?? (slot ? await slot.pending : null);
     try {
-      setMessage("Approve the lock in Reown or your wallet.");
+      if (ready) {
+        setMessage("Approve the lock in Reown or your wallet.");
+        const signature = await sendTx(ready);
+        preparedLock.current = null;
+        setLockSig(signature);
+        const confirm = await fetch("/api/combos/confirm", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            legs: [{ outcomeId: outcome.id, side: legSide }],
+            stakeUsd: dollars,
+            maker: payload.maker,
+            signature,
+            requestId: payload.requestId,
+          }),
+        });
+        const confirmed = await confirm.json();
+        if (!confirm.ok) throw new Error(confirmed.error ?? "Lock landed but Bagwork could not record it.");
+        setMessage(`${payload.maker} filled. Pays ${formatUsd(confirmed.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`);
+        notifySessionUpdated();
+        router.refresh();
+        return;
+      }
       const result = await placeAndLock({
         canSign,
         signedIn,
@@ -203,6 +279,7 @@ export function Ticket({
       const sig = typeof result.signature === "string" ? result.signature : null;
       if (sig) setLockSig(sig);
       setMessage(`${result.maker ?? quote.maker} filled. Pays ${formatUsd(result.payoutMicro ?? quote.payoutMicro)} if this outcome wins.`);
+      notifySessionUpdated();
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not place that bet.");

@@ -2,7 +2,10 @@
   "name": "bagwork",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["apps/*", "apps/web/packages/*"],
+  "workspaces": [
+    "apps/*",
+    "apps/web/packages/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w bagwork-web",
     "build": "npm run build -w bagwork-web",
@@ -13,5 +16,15 @@
     "rfq": "npm run start -w bagwork-rfq",
     "smoke": "npx --workspace=bagwork-web tsx scripts/hackathon-smoke.mts",
     "db:migrate": "node scripts/apply-bagwork-migrations.mjs"
+  },
+  "dependencies": {
+    "solana-mcp": "^1.0.1"
+  },
+  "overrides": {
+    "jito-ts": {
+      "@solana/web3.js": {
+        "rpc-websockets": "7.4.0"
+      }
+    }
   }
 }

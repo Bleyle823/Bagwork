@@ -13,3 +13,4 @@ CREATE TABLE IF NOT EXISTS account_identities (
 CREATE INDEX IF NOT EXISTS account_identities_account_idx ON account_identities (account_id);
 
 ALTER TABLE accounts DROP COLUMN IF EXISTS privy_user_id;
+ALTER TABLE accounts DROP COLUMN IF EXISTS trading_enabled;

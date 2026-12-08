@@ -9,7 +9,7 @@ import { explorerAccount } from "@/lib/explorer";
 import { formatUsd } from "@/lib/money";
 import type { SessionView } from "@/lib/types";
 import { ChainPill } from "./demo-strip";
-import { requestWalletDisconnect } from "./appkit-bus";
+import { pauseSessionSync, requestWalletDisconnect } from "./appkit-bus";
 import { notifySessionUpdated, onSessionUpdated } from "@/lib/session-sync";
 import { DepositDialog } from "./deposit";
 import { useAuth, useSession } from "./state";
@@ -53,11 +53,20 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
 
   function signOut() {
     void (async () => {
-      await requestWalletDisconnect();
-      await fetch("/api/session", { method: "DELETE" });
+      pauseSessionSync(true);
       setMenuOpen(false);
       setCashMicro(0);
-      notifySessionUpdated();
+      try {
+        await fetch("/api/session", { method: "DELETE" });
+        notifySessionUpdated();
+        await Promise.race([
+          requestWalletDisconnect(),
+          new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      } finally {
+        pauseSessionSync(false);
+        notifySessionUpdated();
+      }
     })();
   }
 
@@ -88,7 +97,7 @@ export function Shell({ children }: { session?: SessionView | null; children: Re
   }
 
   return (
-    <div className="min-h-screen bg-[#1a1a1a] text-[#f4f4f5]">
+    <div className="min-h-screen overflow-x-clip bg-[#1a1a1a] text-[#f4f4f5]">
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#1a1a1a]">
         <div className="flex h-14 items-center gap-4 px-4">
           <Link href="/markets" aria-label="Bagwork markets" className="shrink-0">

@@ -1,5 +1,5 @@
 import { PortfolioDesk } from "@/components/trade/portfolio-desk";
-import { portfolio, traderProfile } from "@/lib/db";
+import { accountChainSummary, portfolio, traderProfile } from "@/lib/db";
 import { readSession } from "@/lib/session";
 import type { ComboView } from "@/lib/types";
 
@@ -9,7 +9,8 @@ const OPEN = new Set(["open", "executed"]);
 const CLOSED = new Set(["cashed_out", "settled", "cancelled"]);
 
 function comboTitle(legs: ComboView["legs"]) {
-  return legs.map((leg) => (leg.side === "no" ? `No ${leg.name}` : leg.name)).join(" · ") || `${legs.length} legs`;
+  if (legs.length === 0) return "Vault lock";
+  return legs.map((leg) => (leg.side === "no" ? `No ${leg.name}` : leg.name)).join(" · ");
 }
 
 function comboDetail(legs: ComboView["legs"]) {
@@ -27,6 +28,7 @@ export default async function PortfolioPage() {
     book.positions.reduce((sum, position) => sum + Math.floor((position.sharesMicro * position.priceTenths) / 1000), 0) +
     openCombos.reduce((sum, combo) => sum + combo.stakeMicro, 0);
   const profile = session ? await traderProfile(session.displayName).catch(() => null) : null;
+  const chain = session ? await accountChainSummary(session.accountId).catch(() => null) : null;
 
   return (
     <PortfolioDesk
@@ -45,18 +47,18 @@ export default async function PortfolioPage() {
           id: combo.id,
           href: "/combo",
           title: comboTitle(combo.legs),
-          name: `${combo.makerName} · ${combo.legs.length} ${combo.legs.length === 1 ? "leg" : "legs"}`,
+          name: combo.legs.length === 0 ? "Indexed from the chain" : `${combo.makerName} · ${combo.legs.length} ${combo.legs.length === 1 ? "leg" : "legs"}`,
           detail: comboDetail(combo.legs),
           value: combo.payoutMicro,
           stake: combo.stakeMicro,
           status: combo.status,
-          cashable: true,
+          cashable: combo.legs.length > 0,
           lockSignature: combo.lockSignature,
           settleSignature: combo.settleSignature,
         })),
       ]}
       orders={[
-        ...openCombos.map((combo) => ({
+        ...openCombos.filter((combo) => combo.legs.length > 0).map((combo) => ({
           id: `order-${combo.id}`,
           href: "/combo",
           title: comboTitle(combo.legs),
@@ -100,7 +102,7 @@ export default async function PortfolioPage() {
         lockSignature: combo.lockSignature,
         settleSignature: combo.settleSignature,
       }))}
-      pnlMicro={profile?.pnlMicro ?? 0}
+      pnlMicro={profile?.pnlMicro || chain?.realizedPnlMicro || 0}
       pnlSeries={profile?.series ?? []}
     />
   );

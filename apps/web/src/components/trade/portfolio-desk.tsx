@@ -10,6 +10,7 @@ import { useWalletSigner } from "./appkit-bus";
 import { useSendTx } from "./send-chain";
 import { explorerTx } from "@/lib/explorer";
 import { formatUsd } from "@/lib/money";
+import { notifySessionUpdated } from "@/lib/session-sync";
 
 type Row = {
   id: string;
@@ -122,19 +123,16 @@ export function PortfolioDesk({
       });
       let body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error ?? "No bid.");
-      if (body.transaction) {
-        setMessage("Sign the cash-out in your wallet.");
-        const signature = await sendTx(body.transaction);
-        const confirm = await fetch("/api/combos/cashout/confirm", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id, signature }),
-        });
-        body = await confirm.json().catch(() => ({}));
-        if (!confirm.ok) throw new Error(body.error ?? "Cash-out landed but Bagwork could not record it.");
-      } else if (!body.signature) {
-        throw new Error("Sign the cash-out in your wallet.");
-      }
+      if (!body.transaction) throw new Error("Sign the cash-out in your wallet.");
+      setMessage("Sign the cash-out in your wallet.");
+      const signature = await sendTx(body.transaction);
+      const confirm = await fetch("/api/combos/cashout/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, signature }),
+      });
+      body = await confirm.json().catch(() => ({}));
+      if (!confirm.ok) throw new Error(body.error ?? "Cash-out landed but Bagwork could not record it.");
       const href = explorerTx(body.signature);
       setMessage(
         href
@@ -142,6 +140,7 @@ export function PortfolioDesk({
           : `Cashed out for ${formatUsd(Number(body.bidMicro ?? 0))}. The bid is in your vault cash — use Withdraw to send it to your wallet.`,
       );
       if (href) window.open(href, "_blank", "noreferrer");
+      notifySessionUpdated();
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not cash out.");
