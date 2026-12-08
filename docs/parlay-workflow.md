@@ -1,8 +1,6 @@
 # Parlay and settlement
 
-Recovered from the public Totalis Solana docs and the app flow at `https://app.totalis.trade/`. The published Totalis program is `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Bagwork does not send transactions to it. The same status machine is implemented in `programs/bagwork-vault`.
-
-REA on that program id needs a local program binary. The public RPC serves account data, not a file REA can open as an ELF. The instruction sequence below is the one the docs and the app agree on. Where they disagree, this note says so.
+Bagwork parlays use the same status machine as `programs/bagwork-vault`: quote request, competing payouts, commit, on-chain lock, then venue-driven settlement.
 
 ## Status machine
 
@@ -17,7 +15,7 @@ REA on that program id needs a local program binary. The public RPC serves accou
 
 The fee rate is stored on the position when it opens. Settlement does not change it.
 
-The indexer reads Polymarket Gamma (`condition_id`, closed `outcomePrices`) and Kalshi (`/markets/{ticker}` `result`) and calls `settle` with win, lose, or void. It does not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
+The indexer reads Polymarket Gamma (`condition_id`, closed `outcomePrices`) and Kalshi (`/markets/{ticker}` `result`) and calls `settle` with win, lose, or void.
 
 ## Bagwork instructions
 

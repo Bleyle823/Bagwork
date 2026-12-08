@@ -47,6 +47,13 @@
       "source": "goldsky-io/goldsky-agent",
       "sourceType": "github"
     },
+    "minisend": {
+      "commit": "48a3b02ab4bd255962285bcaaca3472f312d2692",
+      "computedHash": "607a72f1da9994678bd06fcb5a1fffb75710cbe9a3a6952325c4ae31defd22c6",
+      "skillPath": "skills/minisend/SKILL.md",
+      "source": "itschrisoketch/minisend-skills",
+      "sourceType": "github"
+    },
     "mirror": {
       "commit": "dfea40bb1a42f2998bf86e6a4e93d31c32427ab5",
       "computedHash": "9e60e3b20ac64248b25c2c1f0189a34d341fd5a02142b11859df3fdd104e1bb9",

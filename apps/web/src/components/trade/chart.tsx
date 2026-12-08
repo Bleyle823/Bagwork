@@ -194,8 +194,8 @@ function axisTimes(stamps: { ts: number }[]) {
 }
 
 const LOADING_SERIES = [
-  { color: "#7c6bff", levels: [0.22, 0.22, 0.38, 0.38, 0.52, 0.52, 0.7, 0.7] },
-  { color: "#3dd68c", levels: [0.72, 0.72, 0.58, 0.58, 0.46, 0.46, 0.28, 0.28] },
+  { color: "#9a9aa6", levels: [0.22, 0.22, 0.38, 0.38, 0.52, 0.52, 0.7, 0.7] },
+  { color: "#6e6e78", levels: [0.72, 0.72, 0.58, 0.58, 0.46, 0.46, 0.28, 0.28] },
 ];
 
 function loadingPath(levels: number[], width: number, height: number, right: number) {

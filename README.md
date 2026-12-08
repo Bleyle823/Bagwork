@@ -1,6 +1,6 @@
 # Bagwork
 
-Prediction markets and parlays on Solana. Singles use Polymarket the way Totalis uses Hyperliquid: the yes/no ticket, the book, and the price history come from Polymarket. Parlays follow the Totalis Solana workflow in [docs/parlay-workflow.md](docs/parlay-workflow.md). Kalshi is a second public catalog. Settlement is the Bagwork programs on Solana devnet, in test USDC.
+Prediction markets and parlays on Solana. Singles use Polymarket for the ticket, book, and price history. Parlays lock and settle in [docs/parlay-workflow.md](docs/parlay-workflow.md). Kalshi is a second public catalog. Settlement is the Bagwork programs on Solana devnet, in test USDC.
 
 ![Product split](docs/diagrams/product-split.svg)
 
@@ -21,7 +21,7 @@ npm run index
 npm run rfq
 ```
 
-Hackathon demo (devnet E2E): keep all three running. Plan: [docs/hackathon-complete.plan.md](docs/hackathon-complete.plan.md). `npm run rfq` is the **Keel maker bot** (own vault, quotes or declines). Point `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC` at Helius/OrbitFlare — public `api.devnet.solana.com` 429s a live lock.
+Devnet demo: keep the web app, indexer, and maker bot running. `npm run rfq` is the **Keel maker bot** (own vault, quotes or declines). Point `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC` at Helius/OrbitFlare — public `api.devnet.solana.com` 429s a live lock.
 
 Judge loop: Sign in (Reown: Google / email / Phantom) → Deposit faucet → 2-leg Combo → sign `lock_parlay` → explorer → cash out. Header shows Keel online/offline. `GET /api/v1/health` is the same check. `npm run smoke` locks $4 vs Keel and voids it on the payer wallet (prints explorer URLs).
 
@@ -45,7 +45,7 @@ When both payer and mint are set, `/api/vault` returns `mode: "devnet"`. Singles
 
 Rebuild or upgrade programs on Windows with `scripts/build-and-deploy-devnet.ps1` (platform-tools v1.48, host cargo 1.100, Solana rustc 1.84, xwin + lld-link). Deploy with `--use-quic`; public RPC `--use-rpc` rate-limits. Then `node --experimental-strip-types --experimental-transform-types scripts/bootstrap-devnet.mts` from `apps/web`.
 
-Do not send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`. Agent handoff: `.cursor/skills/bagwork-project-state/`. Indexer contract: [docs/indexer.plan.md](docs/indexer.plan.md).
+Agent handoff: `.cursor/skills/bagwork-project-state/`. Indexer overview: [docs/indexer.mdx](docs/indexer.mdx).
 
 ## Indexer and Substreams
 

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { explorerTx } from "@/lib/explorer";
 import { formatUsd } from "@/lib/money";
 import { useSendTx } from "./send-chain";
+import { useSession } from "./state";
 
 export function WithdrawDialog({
   open,
@@ -17,11 +18,15 @@ export function WithdrawDialog({
 }) {
   const router = useRouter();
   const sendTx = useSendTx();
+  const session = useSession();
+  const [destination, setDestination] = useState<"wallet" | "mpesa">("wallet");
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   if (!open) return null;
   const maxUsd = Math.max(0, cashMicro / 1_000_000);
+  const address = session?.address ?? "";
 
   async function submit() {
     const dollars = Number(amount);
@@ -69,24 +74,59 @@ export function WithdrawDialog({
             ×
           </button>
         </div>
-        <p className="mt-3 text-sm text-[#9a9aa6]">Free vault USDC goes to your wallet ATA on Solana devnet. Open Combos stay locked.</p>
-        <p className="mt-2 text-sm">Available {formatUsd(cashMicro)}</p>
-        <label className="mt-4 block text-sm text-[#9a9aa6]">
-          Amount
-          <input
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            inputMode="decimal"
-            className="mt-1 w-full rounded-xl bg-[#1a1a1e] px-3 py-2 text-lg text-white outline-none"
-          />
-        </label>
-        <button type="button" className="mt-2 text-xs text-[#c4b6ff]" onClick={() => setAmount(String(maxUsd))}>
-          Max
-        </button>
-        <button type="button" disabled={busy || !Number(amount)} onClick={() => void submit()} className="mt-4 w-full rounded-xl bg-[#7c6bff] py-3 font-medium text-white disabled:opacity-60">
-          {busy ? "Sending…" : "Withdraw"}
-        </button>
-        {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
+        <div className="mt-4 flex gap-6 text-sm" role="tablist" aria-label="Withdraw destination">
+          <button type="button" role="tab" aria-selected={destination === "wallet"} className={destination === "wallet" ? "border-b-2 border-white pb-2" : "pb-2 text-[#9a9aa6]"} onClick={() => setDestination("wallet")}>
+            Wallet
+          </button>
+          <button type="button" role="tab" aria-selected={destination === "mpesa"} className={destination === "mpesa" ? "border-b-2 border-white pb-2" : "pb-2 text-[#9a9aa6]"} onClick={() => setDestination("mpesa")}>
+            M-Pesa
+          </button>
+        </div>
+        {destination === "wallet" ? (
+          <>
+            <p className="mt-4 text-sm text-[#9a9aa6]">Free vault USDC goes to your wallet ATA on Solana devnet. Open Combos stay locked.</p>
+            <p className="mt-2 text-sm">Available {formatUsd(cashMicro)}</p>
+            <label className="mt-4 block text-sm text-[#9a9aa6]">
+              Amount
+              <input
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                inputMode="decimal"
+                className="mt-1 w-full rounded-xl bg-[#1a1a1e] px-3 py-2 text-lg text-white outline-none"
+              />
+            </label>
+            <button type="button" className="mt-2 text-xs text-[#c4b6ff]" onClick={() => setAmount(String(maxUsd))}>
+              Max
+            </button>
+            <button type="button" disabled={busy || !Number(amount)} onClick={() => void submit()} className="mt-4 w-full rounded-xl bg-[#7c6bff] py-3 font-medium text-white disabled:opacity-60">
+              {busy ? "Sending…" : "Withdraw"}
+            </button>
+            {message ? <p className="mt-3 text-sm text-[#d7d7de]">{message}</p> : null}
+          </>
+        ) : (
+          <div className="mt-4">
+            <p className="text-sm text-[#9a9aa6]">Cash out on Minisend. Send USDC to the Solana deposit address Minisend shows, then cash out to your phone there.</p>
+            <div className="mt-3 flex items-center justify-between rounded-xl bg-[#1a1a1e] px-3 py-2.5 text-sm">
+              <span className="min-w-0 break-all font-mono text-xs">{address || "Sign in to see your address"}</span>
+              <button
+                type="button"
+                className="shrink-0 text-xs text-[#c4b6ff] disabled:opacity-60"
+                disabled={!address}
+                onClick={() => {
+                  void navigator.clipboard.writeText(address).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <a href="https://app.minisend.xyz" target="_blank" rel="noreferrer" className="mt-4 block w-full rounded-xl bg-[#7c6bff] py-3 text-center font-medium text-white">
+              Open Minisend
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

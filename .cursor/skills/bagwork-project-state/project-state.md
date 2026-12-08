@@ -1,23 +1,20 @@
 # Bagwork — full project state
 
-Last verified **2 Dec 2026**. This is the handoff for a later agent. Prefer this file over `PLAN.md` when they disagree.
+Last verified **2 Dec 2026**. This is the handoff for a later agent.
 
 ## What Bagwork is
 
-A **Bagwork-branded** clone of the public Totalis trade UI and Solana parlay workflow. Purple, Bagwork wordmark. Not a Totalis fork: no Totalis name in the product, no calls to their on-chain program.
+**Bagwork-branded** prediction markets and parlays on Solana (purple, Bagwork wordmark).
 
 Product split (intentional, not a bug):
 
-- **Singles** — Totalis (on Hyperliquid) uses HIP-4. Bagwork does **not** use Hyperliquid. Display = **Polymarket** (Gamma catalog + CLOB). Kalshi is an optional second catalog. Cash and matching still live on the **Neon Postgres book**, not on `bagwork_markets` yet.
-- **Parlays** — Totalis Solana RFQ + vault. Bagwork implements the same status machine in HTTP + `bagwork_vault`: quote request → maker quotes (15s) → commit (5s) → `lock_parlay` → settle win / lose / void.
-
-Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.totalis.trade/` (UI only), local Totalis docs under `C:\Users\Omen\Desktop\docs-main\solana\` if present. `C:\Users\Omen\Desktop\rea-main` is the REA toolkit, not a Totalis dump. Their published program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme` must never receive Bagwork transactions. REA cannot open that program as an ELF from public RPC account data.
+- **Singles** — Display = **Polymarket** (Gamma catalog + CLOB). Kalshi is an optional second catalog. Cash and matching still live on the **Postgres book**, not on `bagwork_markets` yet.
+- **Parlays** — HTTP RFQ + `bagwork_vault`: quote request → maker quotes (15s) → commit (5s) → `lock_parlay` → settle win / lose / void. See `docs/parlay-workflow.md`.
 
 ## Hard constraints (do not “helpfully” violate)
 
-1. No Totalis branding in UI copy, logos, or env-facing names.
-2. No txs to `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
-3. Do not invent 24h movers or OI. Board stats come from venue catalog fields.
+1. No third-party product branding in UI copy, logos, or env-facing names.
+2. Do not invent 24h movers or OI. Board stats come from venue catalog fields.
 4. Never print, commit, or echo `SOLANA_PAYER_KEY`, mnemonic seed phrases, or buffer-recovery phrases. `.env*` is gitignored except `.env.example`.
 5. Do not regenerate program keypairs / `declare_id!` unless the user asks for new ids. The deployed ELF must match the id.
 6. Next.js in this repo is **16.4.6**. Read `apps/web/node_modules/next/dist/docs/` before using old App Router APIs. Dev server port is **3847**.
@@ -33,25 +30,21 @@ Sources used: public Totalis docs (`https://docs.totalis.trade`), `https://app.t
 | `apps/web/packages/engine` | Matcher, combo quotes, fees (`takerFee` is **floor**) |
 | `apps/web/packages/venues` | Polymarket Gamma + Kalshi adapters and logos |
 | `apps/web/packages/sdk` | Typed ids / client helpers |
-| `apps/indexer` | Venue catalog + CLOB WS + Kalshi books + devnet RPC `chain_events` + settle crank (does not talk to Totalis) |
+| `apps/indexer` | Venue catalog + CLOB WS + Kalshi books + devnet RPC `chain_events` + settle crank |
 | `apps/rfq` | Quote service workspace |
 | `programs/bagwork-vault` | Gross / locked / free, faucet, lock, settle |
 | `programs/bagwork-markets` | On-chain single book (deployed, not wired as live matcher) |
 | `programs/bagwork-combo` | Worst-case combo lock vs `bagwork_markets` |
 | `migrations/` and `apps/web/migrations/` | `001`–`007` including `003_indexer.sql` (venue + `chain_events`) and `006_substreams_chain.sql` (`substreams` schema + `public.chain_*` views) |
 | `infra/substreams/` | `bagwork-chain` Substreams package + sink README |
-| `docs/indexer.plan.md` | Exhaustive Totalis-vs-Bagwork index contract (charts, books, PnL, Substreams tandem) |
-| `docs/totalis-parity.plan.md` | HL blog vs Bagwork gap table + phased work order (display → wallet → Combo → markets) |
+| `docs/indexer.mdx` | Indexer overview (charts, books, Substreams tandem) |
 | `scripts/build-and-deploy-devnet.ps1` | **Working** Windows SBF build + QUIC deploy + bootstrap |
 | `scripts/deploy-devnet.ps1` | Older shorter script; prefer `build-and-deploy-devnet.ps1` |
 | `docs/parlay-workflow.md` | Status machine and fees |
-| `docs/deploy-devnet.plan.md` | Deploy order (mint authority = faucet PDA) |
-| `docs/backend-clone.plan.md` | Backend clone notes |
-| `docs/restore-frontend.plan.md` | Frontend restore after Neon cutover (done) |
 
 ## Work already completed
 
-### UI (Totalis-shaped, Bagwork-branded)
+### UI (trade shell, Bagwork-branded)
 
 Restored after a Neon cutover that looked like a “lost frontend” but was an empty catalog. Surfaces:
 
@@ -135,7 +128,7 @@ Quotes expire in **15 seconds**; commit/accept immediately. GET `/markets` does 
 
 ### Indexer + Substreams
 
-Contract: `docs/indexer.plan.md`. Hot path rule: `/markets`, charts, books, portfolio, leaderboard read **only Postgres `public`**. Substreams sink tables are not queried on the click path; use `public.chain_*` views when needed.
+Overview: `docs/indexer.mdx`. Hot path rule: `/markets`, charts, books, portfolio, leaderboard read **only Postgres `public`**. Substreams sink tables are not queried on the click path; use `public.chain_*` views when needed.
 
 **Two planes**
 
@@ -193,19 +186,16 @@ Do not use `--use-rpc` on `api.devnet.solana.com`.
 
 ## Still open (legitimate next work)
 
-Follow **`docs/totalis-parity.plan.md`**. Phase 0–3 are in the app. Do not start Phase 4 until a live Combo lock/settle is confirmed on explorer.
-
-- **Phase 4:** `bagwork_markets` live matching — deployed only; singles are view + 1-leg RFQ. No house CLOB.
+- `bagwork_markets` live matching — deployed only; singles are view + 1-leg RFQ. No house CLOB until explicitly requested.
 - Cash-out is a formula bid (paper) or void-unlock (chain). Not a 30s maker-only RFQ yet.
 - Operate Substreams hosted sink `bagwork-devnet-chain` (or self-run) so `substreams.indexer_checkpoint` advances.
-- Full Totalis-style SSE/WS for RFQ (`rfq:{id}`) is not built; live market data is HTTP poll + indexer WS. Phase 5.
+- Live RFQ SSE/WebSocket (`rfq:{id}`) is not built; live market data is HTTP poll + indexer WS.
 - Wire Next.js reads to `public.chain_*` where on-chain leaderboard / vault totals should replace paper stats.
 - `scripts/deploy-devnet.ps1` is stale vs `build-and-deploy-devnet.ps1`.
-- `PLAN.md` still says paper-only sign-in and localnet-first; treat as historical. Prefer this file, `docs/totalis-parity.plan.md`, and `docs/indexer.plan.md`.
 
 ## Do not redo
 
-- Do not clone Totalis UI from scratch or re-port Figma; the trade shell is in `apps/web/src/components/trade/`.
+- Do not rebuild the trade shell from scratch; it lives in `apps/web/src/components/trade/`.
 - Do not reinstall Solana CLI or re-download the 537MB platform-tools archive if `rustc.exe` already exists under `.cache\solana\v1.48`.
 - Do not `solana-keygen new` for program ids.
 - Do not airdrop on public RPC (410) as the primary funding path; the payer was funded with test SOL by the user.

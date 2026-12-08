@@ -9,21 +9,20 @@ Read [project-state.md](project-state.md) before changing architecture, regenera
 
 ## Hard rules
 
-- Branding is **Bagwork** (purple). Do not use the Totalis name or marks in the product.
-- Do **not** send transactions to Totalis program `58LfwWEnq1aCG2R18voCBF7zzJNtVSWquQBvdaaDFhme`.
+- Branding is **Bagwork** (purple). Do not use third-party product names or marks in the product UI.
 - Do **not** invent 24h movers / open interest. Catalog, books, charts, and Combo settlement come from **Polymarket** (Gamma + CLOB). Kalshi is optional extra only.
-- Do **not** use Hyperliquid: no HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, or HYPE. Totalis-on-HL is UX reference only. See `docs/totalis-parity.plan.md` venue law.
+- Do **not** use Hyperliquid: no HIP-4, HyperCore, HyperEVM, HL RPC, builder codes, or HYPE.
 - Never print, log, or commit `SOLANA_PAYER_KEY`, seed phrases, or `.env` secrets. Root `.env` is **not** loaded by `next dev`; `apps/web/.env` is.
 - Do not regenerate `target/deploy/*-keypair.json` or `declare_id!` unless the user explicitly asks for new program ids.
 
 ## Already done — do not redo from scratch
 
-- Totalis-shaped trade UI (markets, ticket, combo, portfolio, social) with Bagwork branding.
+- Trade UI (markets, ticket, combo, portfolio, social) with Bagwork branding.
 - Postgres book for **singles** (`DATABASE_URL`, Supabase pooler). Catalog sync from Polymarket + Kalshi.
 - `bagwork_vault`, `bagwork_markets`, `bagwork_combo` **built and deployed to Solana devnet** (ids below).
 - Test USDC mint with faucet PDA authority; user/house/fee vaults opened; on-chain faucet + `lock_parlay` e2e (`chain_ops.status = confirmed`).
 - Windows SBF toolchain extracted (platform-tools v1.48). Rebuild with `scripts/build-and-deploy-devnet.ps1`, not a fresh tools download.
-- Indexer + Substreams: `docs/indexer.plan.md`. `003_indexer.sql` + `006_substreams_chain.sql`. Package `infra/substreams/bagwork-chain` sinks devnet program instructions → `substreams.*` + `public.chain_*` views. Polymarket/Kalshi charts/books/tape are `apps/indexer`. Live market poll `GET /api/v1/markets/{slug}/live`.
+- Indexer + Substreams: `003_indexer.sql` + `006_substreams_chain.sql`. Package `infra/substreams/bagwork-chain` sinks devnet program instructions → `substreams.*` + `public.chain_*` views. Polymarket/Kalshi charts/books/tape are `apps/indexer`. Live market poll `GET /api/v1/markets/{slug}/live`.
 
 ## Live split
 
@@ -49,12 +48,11 @@ Payer pubkey (not secret): `8S7wsCxp2HPupeKRYLbgobK1gToVV8MDqFQ9LeJ9eY7t`. Clust
 
 ## Still open
 
-- **Hackathon E2E:** `docs/hackathon-complete.plan.md`. Judge loop is live in the Combo rail (`DemoStrip`) + `GET /api/v1/health` + `npm run smoke` (payer lock + void settle). Sign-in is Reown AppKit (Google / email / Phantom). Do not start `bagwork_markets` CLOB or mainnet this week.
-- **Parity:** `docs/totalis-parity.plan.md`. Phase 0–3 in the app: venue-only books; Buy/Sell on a ticket is a 1-leg vault RFQ (does not write the Polymarket chart); Reown or injected wallet signs faucet, Combo lock, and withdraw. Phase 4 (`bagwork_markets` CLOB) is later.
+- Judge loop: Combo rail (`DemoStrip`) + `GET /api/v1/health` + `npm run smoke` (payer lock + void settle). Sign-in is Reown AppKit (Google / email / Phantom). Do not start `bagwork_markets` CLOB or mainnet without explicit ask.
 - Public RPC `--use-rpc` program writes get HTTP 429. Deploy with `--use-quic`.
 - Operate Substreams sink so `public.chain_checkpoint` advances on devnet.
 - Keep venue data live with `npm run index`. Catalog persist of ~84 markets is ~5 min on pooled Postgres (row-at-a-time upserts).
-- Prefer this skill, `docs/totalis-parity.plan.md`, `docs/indexer.plan.md`, and the README over `PLAN.md` when they disagree.
+- Prefer this skill, `docs/parlay-workflow.md`, `docs/indexer.mdx`, and the README when they disagree.
 
 ## Fees and vault (do not “fix” unless asked)
 

@@ -1,6 +1,6 @@
 # Indexer
 
-Two planes into the same Neon database. Plan: `docs/indexer.plan.md`.
+Two planes into the same Postgres database. Overview: `docs/indexer.mdx`.
 
 - **Venue:** Polymarket Gamma catalog, CLOB REST + WebSocket books/tape/history, Kalshi candlesticks and order books.
 - **Chain:** Substreams package `infra/substreams/bagwork-chain` → Postgres `substreams.*` and `public.chain_*` views. This worker optionally polls RPC → `chain_events` and confirms `chain_ops` (set `BAGWORK_CHAIN_SOURCE=substreams` to skip RPC).
