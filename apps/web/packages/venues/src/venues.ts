@@ -972,8 +972,9 @@ export async function loadVenues(options: { books?: boolean; history?: boolean }
   for (let index = 0; index < historyTargets.length; index += 4) {
     await Promise.all(
       historyTargets.slice(index, index + 4).map(async (outcome) => {
-        if (outcome.tokenId) {
-          outcome.history = await loadHistoryBackfill(outcome.tokenId).catch(() => loadHistory(outcome.tokenId, "1d").catch(() => []));
+        const tokenId = outcome.tokenId;
+        if (tokenId) {
+          outcome.history = await loadHistoryBackfill(tokenId).catch(() => loadHistory(tokenId, "1d").catch(() => []));
           return;
         }
         if (outcome.marketTicker && outcome.seriesTicker) {

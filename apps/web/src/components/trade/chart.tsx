@@ -43,7 +43,7 @@ export function ChanceChart({
     return { ...item, key: item.id ?? `${index}-${item.name}`, stamps, frame: frameChart(stamps, width, height, padX, padY, right, range) };
   });
   const label = drawn.map((item) => chanceSentence(item.name, item.stamps)).join(". ");
-  const [hover, setHover] = useState<{ x: number; y: number; rows: { key: string; name: string; color: string; pct: number }[] } | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number; rows: { key: string; name: string; color: string; pct: number; y: number }[] } | null>(null);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
     const id = window.setTimeout(() => setIntro(false), 900);

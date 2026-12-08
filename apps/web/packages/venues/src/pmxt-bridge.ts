@@ -64,14 +64,18 @@ function levelsFromBook(bids: { price: number; size: number }[], asks: { price: 
   };
 }
 
+function firstBook<T extends { bids?: { price: number; size: number }[]; asks?: { price: number; size: number }[] }>(book: T | T[]) {
+  return Array.isArray(book) ? book[0] : book;
+}
+
 export async function pmxtPolymarketBook(tokenId: string) {
-  const book = await (await polymarketClient()).fetchOrderBook(tokenId);
-  return levelsFromBook(book.bids, book.asks);
+  const book = firstBook(await (await polymarketClient()).fetchOrderBook(tokenId));
+  return levelsFromBook(book?.bids ?? [], book?.asks ?? []);
 }
 
 export async function pmxtKalshiBook(ticker: string) {
-  const book = await (await kalshiClient()).fetchOrderBook(ticker);
-  return levelsFromBook(book.bids, book.asks);
+  const book = firstBook(await (await kalshiClient()).fetchOrderBook(ticker));
+  return levelsFromBook(book?.bids ?? [], book?.asks ?? []);
 }
 
 const OHLCV_RANGE: Record<PmxtHistoryRange, { resolution: "1m" | "5m" | "1h" | "1d"; ms: number }> = {

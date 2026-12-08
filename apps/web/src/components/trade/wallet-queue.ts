@@ -64,8 +64,8 @@ function patchProvider(provider: object) {
   record.__bagworkQueue = true;
 }
 
-function patchWallet(wallet: { features?: Record<string, object> }) {
-  const features = wallet.features;
+function patchWallet(wallet: { features?: object }) {
+  const features = wallet.features as Record<string, unknown> | undefined;
   if (!features) return;
   for (const feature of Object.values(features)) {
     if (feature && typeof feature === "object") patchProvider(feature);

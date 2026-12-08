@@ -1071,13 +1071,13 @@ export async function deposit(accountId: string, dollars: number, opts: { topUp?
     const { faucetTopUpForOwner } = await loadChain();
     const result = await faucetTopUpForOwner(address);
     if (result.amountMicro < 1) {
-      const vault = result.vault ?? (await syncAccountVault(accountId));
+      const vault = ("vault" in result ? result.vault : null) ?? (await syncAccountVault(accountId));
       return { cashMicro: vault?.free ?? 0, skipped: true };
     }
-    if (result.transaction) {
+    if ("transaction" in result && result.transaction) {
       return { cashMicro: 0, transaction: result.transaction, cluster: chain.cluster, needsSignature: true };
     }
-    if (result.signature) {
+    if ("signature" in result && result.signature) {
       return confirmChainTx(accountId, result.signature);
     }
     throw new Error("Sign the faucet in your wallet.");

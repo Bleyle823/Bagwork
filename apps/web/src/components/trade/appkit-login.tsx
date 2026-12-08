@@ -130,7 +130,7 @@ function AppKitLoginActive() {
   const sawModal = useRef(false);
   const funded = useRef<string | null>(null);
   const wallet = pickSolanaAddress(account);
-  const signerReady = hasAppKitSigner(walletProvider) || Boolean(wallet && injectedSignerAddress() === wallet);
+  const signerReady = hasAppKitSigner(walletProvider as Parameters<typeof hasAppKitSigner>[0]) || Boolean(wallet && injectedSignerAddress() === wallet);
 
   const openWallet = useCallback(
     async (reason: WalletPrompt = "sign-in") => {
@@ -166,7 +166,7 @@ function AppKitLoginActive() {
   useEffect(() => bindWalletLogin((reason) => openWallet(reason)), [openWallet]);
   useEffect(
     () =>
-      bindWalletDisconnect(() => {
+      bindWalletDisconnect(async () => {
         syncedWallets.clear();
         funded.current = null;
         disconnect();
